@@ -1,5 +1,5 @@
 async function main() {
-  console.log("AI script starting...");
+  console.log("AI script starting... XXX");
   try {
     // Get API key from Chrome storage
     const result = await chrome.storage.local.get(["openaiApiKey"]);
@@ -15,37 +15,58 @@ async function main() {
     // Trim whitespace
     apiKey = apiKey.trim();
 
-    // Extract page content
-    const pageTitle = document.title;
-    const pageUrl = window.location.href;
+    // Extract YouTube comments using the same selector as query.js
+    const comments = [];
+    document
+      .querySelectorAll(
+        ".ytd-comment-thread-renderer yt-attributed-string span"
+      )
+      .forEach((element) => {
+        let text = element.innerText;
+        if (text && text.trim()) {
+          comments.push(text.trim());
+        }
+      });
 
-    // Get main text content from the page
-    // Try to get meaningful content, avoiding scripts and styles
-    const bodyText = document.body.innerText || document.body.textContent || "";
-    // Limit to first 5000 characters to avoid token limits
-    const pageContent = bodyText.substring(0, 5000);
+    // Remove duplicates and filter out very short comments
+    const uniqueComments = [...new Set(comments)].filter(
+      (comment) => comment.length > 3
+    );
 
-    console.log("Extracted page content:", {
-      title: pageTitle,
-      url: pageUrl,
-      contentLength: pageContent.length,
-    });
+    console.log(`Extracted ${uniqueComments.length} unique comments`);
 
-    // Build a prompt that includes the page content
-    const prompt = `Analyze this web page and describe it in 200 words or less.
+    if (uniqueComments.length === 0) {
+      console.log("No comments found on this page.");
+      return;
+    }
 
-Page Title: ${pageTitle}
-Page URL: ${pageUrl}
+    // Build a prompt for spam analysis
+    const commentsText = uniqueComments
+      .map((comment, index) => `${index + 1}. ${comment}`)
+      .join("\n");
 
-Page Content:
-${pageContent}
+    const prompt = `Analyze the following YouTube comments and determine which ones are likely spam. For each comment, provide:
+1. A snippet of the comment (up to 20 characters)
+2. Whether it's spam: YES or NO
+3. Confidence level: a number between 1-10 (1 = least confident, 10 = most confident)
 
-Please provide a concise description of what this page is about.`;
+Consider spam indicators like:
+- Promotional content (crypto, get-rich-quick schemes, etc.)
+- Generic/promotional language
+- Links to external sites
+- Repetitive patterns
+- Overly promotional tone
+- Suspicious account behavior patterns
 
-    console.log("Sending request to background script...");
+Comments to analyze:
+${commentsText}
+
+Please format your response as a table with columns: Comment Snippet | Spam (YES/NO) | Confidence (1-10)
+Use markdown table format.`;
+
+    console.log("Sending comments to AI for spam analysis...");
 
     // Send message to background script to generate text
-    // Background scripts can make cross-origin requests (no CORS issues)
     chrome.runtime.sendMessage(
       {
         action: "generateText",
@@ -59,8 +80,9 @@ Please provide a concise description of what this page is about.`;
         }
 
         if (response && response.success) {
-          console.log("AI text generated:", response.text);
-          // You can now use response.text to modify the DOM
+          console.log("AI spam analysis:", response.text);
+          // Display the results in the console and optionally in the page
+          displayResults(response.text, uniqueComments);
         } else {
           console.error(
             "Error generating text:",
@@ -72,6 +94,16 @@ Please provide a concise description of what this page is about.`;
   } catch (error) {
     console.error("Error in content script:", error);
   }
+}
+
+// Function to display results in console and optionally on the page
+function displayResults(aiResponse, comments) {
+  console.log("=== SPAM ANALYSIS RESULTS ===");
+  console.log(aiResponse);
+  console.log("==============================");
+
+  // You can also inject the results into the page if desired
+  // For now, just logging to console
 }
 
 // Run the function when the DOM is loaded

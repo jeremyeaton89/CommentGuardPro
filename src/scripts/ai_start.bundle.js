@@ -12,25 +12,43 @@
         return;
       }
       apiKey = apiKey.trim();
-      const pageTitle = document.title;
-      const pageUrl = window.location.href;
-      const bodyText = document.body.innerText || document.body.textContent || "";
-      const pageContent = bodyText.substring(0, 5e3);
-      console.log("Extracted page content:", {
-        title: pageTitle,
-        url: pageUrl,
-        contentLength: pageContent.length
+      const comments = [];
+      document.querySelectorAll(
+        ".ytd-comment-thread-renderer yt-attributed-string span"
+      ).forEach((element) => {
+        let text = element.innerText;
+        if (text && text.trim()) {
+          comments.push(text.trim());
+        }
       });
-      const prompt = `Analyze this web page and describe it in 200 words or less.
+      const uniqueComments = [...new Set(comments)].filter(
+        (comment) => comment.length > 3
+      );
+      console.log(`Extracted ${uniqueComments.length} unique comments`);
+      if (uniqueComments.length === 0) {
+        console.log("No comments found on this page.");
+        return;
+      }
+      const commentsText = uniqueComments.map((comment, index) => `${index + 1}. ${comment}`).join("\n");
+      const prompt = `Analyze the following YouTube comments and determine which ones are likely spam. For each comment, provide:
+1. A snippet of the comment (up to 20 characters)
+2. Whether it's spam: YES or NO
+3. Confidence level: a number between 1-10 (1 = least confident, 10 = most confident)
 
-Page Title: ${pageTitle}
-Page URL: ${pageUrl}
+Consider spam indicators like:
+- Promotional content (crypto, get-rich-quick schemes, etc.)
+- Generic/promotional language
+- Links to external sites
+- Repetitive patterns
+- Overly promotional tone
+- Suspicious account behavior patterns
 
-Page Content:
-${pageContent}
+Comments to analyze:
+${commentsText}
 
-Please provide a concise description of what this page is about.`;
-      console.log("Sending request to background script...");
+Please format your response as a table with columns: Comment Snippet | Spam (YES/NO) | Confidence (1-10)
+Use markdown table format.`;
+      console.log("Sending comments to AI for spam analysis...");
       chrome.runtime.sendMessage(
         {
           action: "generateText",
@@ -43,7 +61,8 @@ Please provide a concise description of what this page is about.`;
             return;
           }
           if (response && response.success) {
-            console.log("AI text generated:", response.text);
+            console.log("AI spam analysis:", response.text);
+            displayResults(response.text, uniqueComments);
           } else {
             console.error(
               "Error generating text:",
@@ -55,6 +74,11 @@ Please provide a concise description of what this page is about.`;
     } catch (error) {
       console.error("Error in content script:", error);
     }
+  }
+  function displayResults(aiResponse, comments) {
+    console.log("=== SPAM ANALYSIS RESULTS ===");
+    console.log(aiResponse);
+    console.log("==============================");
   }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", main);
