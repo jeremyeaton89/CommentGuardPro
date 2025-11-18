@@ -1,0 +1,28 @@
+{
+  "name": "No Mo Robo",
+  "description": "Base Level Extension",
+  "version": "0.0.1",
+  "manifest_version": 3,
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": "no_robo.png"
+  },
+  "permissions": [
+    "activeTab",
+    "storage"
+  ],
+  "background": {
+    "service_worker": "scripts/background.bundle.js"
+  },
+  "content_scripts": [
+    {
+      "js": ["scripts/ai_start.bundle.js"],
+      "matches": [
+        "https://developer.chrome.com/docs/extensions/*",
+        "https://developer.chrome.com/docs/webstore/*",
+        "https://www.youtube.com/*",
+        "https://www.google.com/*"
+      ]
+    }
+  ]
+}

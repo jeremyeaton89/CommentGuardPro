@@ -1,0 +1,21 @@
+{
+  "name": "NoMoRobo",
+  "version": "0.0.1",
+  "description": "youtube spam comment filter",
+  "main": "index.js",
+  "author": "Jeremy Eaton <jeremyeaton89@gmail.com>",
+  "license": "MIT",
+  "scripts": {
+    "build": "esbuild src/scripts/ai_start.js --bundle --format=iife --platform=browser --outfile=src/scripts/ai_start.bundle.js --sourcemap && esbuild src/scripts/background.js --bundle --format=esm --platform=browser --outfile=src/scripts/background.bundle.js --sourcemap",
+    "watch": "esbuild src/scripts/ai_start.js --bundle --format=iife --platform=browser --outfile=src/scripts/ai_start.bundle.js --sourcemap --watch & esbuild src/scripts/background.js --bundle --format=esm --platform=browser --outfile=src/scripts/background.bundle.js --sourcemap --watch"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^2.0.27",
+    "@ai-sdk/openai": "^2.0.49",
+    "ai": "^5.0.68",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.10"
+  }
+}
