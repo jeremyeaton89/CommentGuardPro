@@ -1,12 +1,59 @@
-// Load existing API key when popup opens
+// Load existing settings when popup opens
 document.addEventListener("DOMContentLoaded", async () => {
   try {
-    const result = await chrome.storage.local.get(["openaiApiKey"]);
+    const result = await chrome.storage.local.get([
+      "openaiApiKey",
+      "extensionEnabled",
+    ]);
+
+    // Load API key
     if (result.openaiApiKey) {
       document.getElementById("apiKey").value = result.openaiApiKey;
     }
+
+    // Load enabled state (default to true if not set)
+    const isEnabled = result.extensionEnabled !== false; // Default to true
+    updateToggleButton(isEnabled);
   } catch (error) {
-    console.error("Error loading API key:", error);
+    console.error("Error loading settings:", error);
+  }
+});
+
+// Update toggle button appearance
+function updateToggleButton(isEnabled) {
+  const toggleButton = document.getElementById("enabledToggle");
+  const toggleText = document.getElementById("toggleText");
+
+  if (isEnabled) {
+    toggleButton.classList.add("enabled");
+    toggleText.textContent = "✓ Enabled";
+  } else {
+    toggleButton.classList.remove("enabled");
+    toggleText.textContent = "✗ Disabled";
+  }
+}
+
+// Handle toggle button click
+document.getElementById("enabledToggle").addEventListener("click", async () => {
+  try {
+    const result = await chrome.storage.local.get(["extensionEnabled"]);
+    const currentState = result.extensionEnabled !== false; // Default to true
+    const newState = !currentState;
+
+    await chrome.storage.local.set({ extensionEnabled: newState });
+    updateToggleButton(newState);
+
+    // Notify content scripts of the change
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      if (tabs[0]) {
+        chrome.tabs.sendMessage(tabs[0].id, {
+          action: "toggleExtension",
+          enabled: newState,
+        });
+      }
+    });
+  } catch (error) {
+    console.error("Error toggling extension:", error);
   }
 });
 

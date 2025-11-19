@@ -2,6 +2,9 @@
 const analyzedComments = new Set();
 let apiKey = null;
 let isAnalyzing = false;
+let isEnabled = true; // Default to enabled
+let observer = null;
+let scrollTimeout = null;
 
 // Extract YouTube comments from the page
 function extractComments() {
@@ -67,38 +70,76 @@ ${commentsText}
 Please format your response as a table with columns: Comment Snippet | Spam (YES/NO) | Confidence (1-10)
 Use markdown table format.`;
 
-    // Send message to background script to generate text
-    chrome.runtime.sendMessage(
-      {
-        action: "generateText",
-        prompt: prompt,
-        apiKey: apiKey,
-      },
-      (response) => {
+    // Check if extension context is still valid
+    try {
+      // Verify runtime is available (check might throw if context is invalidated)
+      let runtimeAvailable = false;
+      try {
+        runtimeAvailable = chrome.runtime && chrome.runtime.id;
+      } catch (e) {
+        console.warn("Extension context invalidated. Please reload the page.");
         isAnalyzing = false;
-
-        if (chrome.runtime.lastError) {
-          console.error("Error sending message:", chrome.runtime.lastError);
-          return;
-        }
-
-        if (response && response.success) {
-          console.log("AI spam analysis:", response.text);
-          displayResults(response.text, newComments);
-
-          // Mark these comments as analyzed
-          newComments.forEach((comment) => analyzedComments.add(comment));
-          console.log(
-            `Marked ${newComments.length} comments as analyzed. Total analyzed: ${analyzedComments.size}`
-          );
-        } else {
-          console.error(
-            "Error generating text:",
-            response?.error || "Unknown error"
-          );
-        }
+        return;
       }
-    );
+
+      if (!runtimeAvailable) {
+        console.error("Extension runtime not available");
+        isAnalyzing = false;
+        return;
+      }
+
+      // Send message to background script to generate text
+      chrome.runtime.sendMessage(
+        {
+          action: "generateText",
+          prompt: prompt,
+          apiKey: apiKey,
+        },
+        (response) => {
+          isAnalyzing = false;
+
+          // Check for runtime errors (extension context invalidated, etc.)
+          if (chrome.runtime.lastError) {
+            const error = chrome.runtime.lastError.message;
+            console.error("Error sending message:", error);
+
+            // If extension context is invalidated, we can't recover
+            if (
+              error.includes("Extension context invalidated") ||
+              error.includes("message port closed")
+            ) {
+              console.warn(
+                "Extension context invalidated. Please reload the page."
+              );
+              // Don't mark comments as analyzed if we couldn't send the message
+              return;
+            }
+            return;
+          }
+
+          if (response && response.success) {
+            console.log("AI spam analysis:", response.text);
+            displayResults(response.text, newComments);
+
+            // Mark these comments as analyzed
+            newComments.forEach((comment) => analyzedComments.add(comment));
+            console.log(
+              `Marked ${newComments.length} comments as analyzed. Total analyzed: ${analyzedComments.size}`
+            );
+          } else {
+            console.error(
+              "Error generating text:",
+              response?.error || "Unknown error"
+            );
+            // Don't mark comments as analyzed if there was an error
+          }
+        }
+      );
+    } catch (error) {
+      isAnalyzing = false;
+      console.error("Error sending message to background script:", error);
+      // If we can't even send the message, don't mark comments as analyzed
+    }
   } catch (error) {
     isAnalyzing = false;
     console.error("Error analyzing comments:", error);
@@ -107,6 +148,10 @@ Use markdown table format.`;
 
 // Check for new comments and analyze them
 function checkAndAnalyzeComments() {
+  if (!isEnabled) {
+    return; // Don't analyze if extension is disabled
+  }
+
   const allComments = extractComments();
   const newComments = getNewComments(allComments);
 
@@ -118,13 +163,85 @@ function checkAndAnalyzeComments() {
   }
 }
 
+// Scroll handler function (needed for proper removal)
+let scrollHandler = null;
+
+// Stop all monitoring
+function stopMonitoring() {
+  if (observer) {
+    observer.disconnect();
+    observer = null;
+  }
+  if (scrollTimeout) {
+    clearTimeout(scrollTimeout);
+    scrollTimeout = null;
+  }
+  if (scrollHandler) {
+    window.removeEventListener("scroll", scrollHandler);
+    scrollHandler = null;
+  }
+}
+
+// Start monitoring for new comments
+function startMonitoring() {
+  // Don't start if already monitoring
+  if (observer || scrollHandler) {
+    return;
+  }
+
+  // Use MutationObserver to watch for new comments being added
+  observer = new MutationObserver(() => {
+    checkAndAnalyzeComments();
+  });
+
+  // Observe changes to the comments section
+  const commentsSection = document.querySelector("#comments");
+  if (commentsSection) {
+    observer.observe(commentsSection, {
+      childList: true,
+      subtree: true,
+    });
+    console.log("Watching for new comments via MutationObserver...");
+  }
+
+  // Also listen for scroll events as a backup
+  scrollHandler = () => {
+    if (scrollTimeout) {
+      clearTimeout(scrollTimeout);
+    }
+    scrollTimeout = setTimeout(() => {
+      checkAndAnalyzeComments();
+    }, 500); // Debounce scroll events
+  };
+  window.addEventListener("scroll", scrollHandler);
+
+  console.log("Scroll listener active...");
+}
+
+// Handle enable/disable toggle
+function setEnabled(enabled) {
+  isEnabled = enabled;
+  if (enabled) {
+    console.log("Extension enabled - starting monitoring");
+    startMonitoring();
+    checkAndAnalyzeComments(); // Check immediately
+  } else {
+    console.log("Extension disabled - stopping monitoring");
+    stopMonitoring();
+  }
+}
+
 // Main function - sets up listeners and initial check
 async function main() {
   console.log("AI script starting...");
   try {
-    // Get API key from Chrome storage
-    const result = await chrome.storage.local.get(["openaiApiKey"]);
+    // Get settings from Chrome storage
+    const result = await chrome.storage.local.get([
+      "openaiApiKey",
+      "extensionEnabled",
+    ]);
     apiKey = result.openaiApiKey;
+    isEnabled = result.extensionEnabled !== false; // Default to true
 
     if (!apiKey) {
       console.error(
@@ -136,34 +253,23 @@ async function main() {
     // Trim whitespace
     apiKey = apiKey.trim();
 
-    // Initial check for comments
-    checkAndAnalyzeComments();
+    // Listen for messages from popup to enable/disable
+    chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+      if (request.action === "toggleExtension") {
+        setEnabled(request.enabled);
+        sendResponse({ success: true });
+      }
+      return true;
+    });
 
-    // Use MutationObserver to watch for new comments being added
-    const observer = new MutationObserver(() => {
+    // Start monitoring if enabled
+    if (isEnabled) {
+      startMonitoring();
+      // Initial check for comments
       checkAndAnalyzeComments();
-    });
-
-    // Observe changes to the comments section
-    const commentsSection = document.querySelector("#comments");
-    if (commentsSection) {
-      observer.observe(commentsSection, {
-        childList: true,
-        subtree: true,
-      });
-      console.log("Watching for new comments via MutationObserver...");
+    } else {
+      console.log("Extension is disabled");
     }
-
-    // Also listen for scroll events as a backup
-    let scrollTimeout;
-    window.addEventListener("scroll", () => {
-      clearTimeout(scrollTimeout);
-      scrollTimeout = setTimeout(() => {
-        checkAndAnalyzeComments();
-      }, 500); // Debounce scroll events
-    });
-
-    console.log("Scroll listener active...");
   } catch (error) {
     console.error("Error in content script:", error);
   }

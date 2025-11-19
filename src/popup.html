@@ -78,10 +78,42 @@
       color: #666;
       margin-top: 5px;
     }
+    .toggle-button {
+      width: 100%;
+      padding: 12px;
+      background-color: #6c757d;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    .toggle-button.enabled {
+      background-color: #4CAF50;
+    }
+    .toggle-button.enabled:hover {
+      background-color: #45a049;
+    }
+    .toggle-button:not(.enabled):hover {
+      background-color: #5a6268;
+    }
+    .toggle-button:not(.enabled):active {
+      background-color: #545b62;
+    }
   </style>
 </head>
 <body>
   <h1>No Mo Robo</h1>
+  
+  <div class="form-group">
+    <label for="enabledToggle">Extension Status</label>
+    <button type="button" id="enabledToggle" class="toggle-button">
+      <span id="toggleText">Loading...</span>
+    </button>
+  </div>
+
   <form id="apiKeyForm">
     <div class="form-group">
       <label for="apiKey">OpenAI API Key</label>
