@@ -1,11 +1,11 @@
 {
-  "name": "No Mo Robo",
-  "description": "Base Level Extension",
+  "name": "Comment Guard Pro",
+  "description": "AI-powered spam comment filter for YouTube",
   "version": "0.0.1",
   "manifest_version": 3,
   "action": {
     "default_popup": "popup.html",
-    "default_icon": "no_robo.png"
+    "default_icon": "comment-guard-pro.png"
   },
   "permissions": [
     "activeTab",

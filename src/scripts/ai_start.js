@@ -9,6 +9,14 @@ let spamAction = "delete"; // Default to delete
 let observer = null;
 let scrollTimeout = null;
 
+// Import store functions for caching
+import {
+  extractVideoId,
+  getCachedAnalysis,
+  saveAnalysis,
+  shouldUseCache,
+} from "../lib/store.js";
+
 // Map to store comment text to DOM element mapping
 const commentToElementMap = new Map();
 
@@ -52,6 +60,38 @@ function getNewComments(allComments) {
   return allComments.filter((comment) => !analyzedComments.has(comment));
 }
 
+// Process cached analysis results
+function processCachedAnalysis(cachedData, newComments) {
+  if (!cachedData || !cachedData.rows) {
+    return false;
+  }
+
+  // Match cached comments to new comments
+  const cachedRows = cachedData.rows || [];
+  const matchedRows = [];
+
+  newComments.forEach((comment) => {
+    const matched = cachedRows.find(
+      (row) => row.comment.trim() === comment.trim()
+    );
+    if (matched) {
+      matchedRows.push(matched);
+      analyzedComments.add(comment);
+    }
+  });
+
+  if (matchedRows.length > 0) {
+    // Add matched rows to our analysis
+    allAnalysisRows.push(...matchedRows);
+    console.log(
+      `Found ${matchedRows.length} cached results for ${newComments.length} new comments`
+    );
+    return true;
+  }
+
+  return false;
+}
+
 // Analyze new comments with AI
 async function analyzeComments(newComments) {
   if (newComments.length === 0) {
@@ -63,8 +103,45 @@ async function analyzeComments(newComments) {
     return;
   }
 
+  // Check cache first
+  const useCache = await shouldUseCache();
+  if (useCache) {
+    const videoId = extractVideoId(window.location.href);
+    if (videoId) {
+      const cachedData = await getCachedAnalysis(videoId);
+      if (cachedData) {
+        const processed = processCachedAnalysis(cachedData, newComments);
+        if (processed) {
+          // Display cached results
+          const spamComments = extractSpamComments(5);
+          if (spamComments.length > 0) {
+            const spamTable = renderSpamTable(spamComments);
+            console.log("\n=== SPAM COMMENTS (Cached, Confidence >= 5) ===");
+            console.log(spamTable);
+            console.log(`Total spam comments: ${spamComments.length}`);
+
+            // Process spam comments (delete or highlight)
+            const processedCount = removeSpamCommentsFromDOM(spamComments);
+            const actionText =
+              spamAction === "highlight" ? "highlighted" : "removed";
+            console.log(
+              `\n${
+                actionText.charAt(0).toUpperCase() + actionText.slice(1)
+              } ${processedCount} spam comment(s) from the page`
+            );
+          }
+          return; // Don't analyze if we have cache
+        }
+      }
+    }
+  }
+
   isAnalyzing = true;
   console.log(`Analyzing ${newComments.length} new comments...`);
+
+  // Store useCache for use in callback
+  const cacheEnabled = useCache;
+  const currentVideoId = extractVideoId(window.location.href);
 
   try {
     // Build a prompt for spam analysis
@@ -156,6 +233,19 @@ Use markdown table format. Number each row starting from 1.`;
             console.log(
               `Marked ${newComments.length} comments as analyzed. Total analyzed: ${analyzedComments.size}`
             );
+
+            // Save to cache
+            if (cacheEnabled && currentVideoId) {
+              // Save the parsed rows for this batch
+              const newRows = parseTableRows(response.text);
+              const cacheData = {
+                rows: newRows,
+                timestamp: Date.now(),
+              };
+              saveAnalysis(currentVideoId, cacheData).catch((err) => {
+                console.error("Failed to save to cache:", err);
+              });
+            }
           } else {
             console.error(
               "Error generating text:",

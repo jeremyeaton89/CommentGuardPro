@@ -7,3 +7,5 @@ export * from "./scripts/ai_start.js";
 // Export background script functions
 export * from "./scripts/background.js";
 
+// Export store functions
+export * from "./lib/store.js";

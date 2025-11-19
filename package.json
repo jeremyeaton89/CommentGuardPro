@@ -1,7 +1,7 @@
 {
-  "name": "NoMoRobo",
+  "name": "CommentGuardPro",
   "version": "0.0.1",
-  "description": "youtube spam comment filter",
+  "description": "AI-powered spam comment filter for YouTube",
   "main": "index.js",
   "author": "Jeremy Eaton <jeremyeaton89@gmail.com>",
   "license": "MIT",
