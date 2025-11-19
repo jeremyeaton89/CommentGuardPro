@@ -76,13 +76,22 @@ async function analyzeComments(newComments) {
 2. Whether it's spam: YES or NO
 3. Confidence level: a number between 1-10 (1 = least confident, 10 = most confident)
 
-Consider spam indicators like:
-- Promotional content (crypto, get-rich-quick schemes, etc.)
+CRITICAL: Pay special attention to OBSCURE or UNKNOWN cryptocurrency promotions. These are almost always spam.
+
+Spam indicators include:
+- Promotional content about obscure/unknown cryptocurrencies (especially if not Bitcoin, Ethereum, or other major established coins)
+- Mentions of unknown crypto coins with promotional language (e.g., "Kuardun", "will go 100x", "moonshoot", "ICO", "partnerships")
+- Claims about partnerships with major companies (Walmart, Amazon, etc.) for obscure crypto projects - these are almost always fake
+- Get-rich-quick language ("100x", "moonshoot", "get in before it's too late", "whales are buying")
+- ICO (Initial Coin Offering) mentions for unknown projects
+- Price predictions for obscure coins
 - Generic/promotional language
 - Links to external sites
 - Repetitive patterns
 - Overly promotional tone
 - Suspicious account behavior patterns
+
+IMPORTANT: If a comment mentions an obscure/unknown cryptocurrency name with any promotional language, price predictions, partnership claims, or investment advice, mark it as SPAM with high confidence (7-10). Even if the comment seems well-written, obscure crypto promotions are spam.
 
 Comments to analyze:
 ${commentsText}
