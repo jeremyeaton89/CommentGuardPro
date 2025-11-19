@@ -1,5 +1,7 @@
 // Set to track already analyzed comments
 const analyzedComments = new Set();
+// Store all analysis results (table rows)
+let allAnalysisRows = [];
 let apiKey = null;
 let isAnalyzing = false;
 let isEnabled = true; // Default to enabled
@@ -52,7 +54,7 @@ async function analyzeComments(newComments) {
       .join("\n");
 
     const prompt = `Analyze the following YouTube comments and determine which ones are likely spam. For each comment, provide:
-1. A snippet of the comment (up to 20 characters)
+1. The full comment text
 2. Whether it's spam: YES or NO
 3. Confidence level: a number between 1-10 (1 = least confident, 10 = most confident)
 
@@ -67,8 +69,8 @@ Consider spam indicators like:
 Comments to analyze:
 ${commentsText}
 
-Please format your response as a table with columns: Comment Snippet | Spam (YES/NO) | Confidence (1-10)
-Use markdown table format.`;
+Please format your response as a numbered table with columns: # | Full Comment | Spam (YES/NO) | Confidence (1-10)
+Use markdown table format. Number each row starting from 1.`;
 
     // Check if extension context is still valid
     try {
@@ -275,10 +277,82 @@ async function main() {
   }
 }
 
+// Parse markdown table rows from AI response
+function parseTableRows(aiResponse) {
+  const rows = [];
+  const lines = aiResponse.split("\n");
+  let foundHeader = false;
+
+  // Find the table rows (lines that start with | and contain data)
+  for (const line of lines) {
+    const trimmed = line.trim();
+
+    // Detect header row
+    if (trimmed.includes("Full Comment") && trimmed.includes("Spam")) {
+      foundHeader = true;
+      continue;
+    }
+
+    // Skip separator row
+    if (trimmed.startsWith("|---")) {
+      continue;
+    }
+
+    // Parse data rows (skip header)
+    if (foundHeader && trimmed.startsWith("|") && trimmed.length > 3) {
+      // Extract cells by splitting on |
+      const cells = trimmed
+        .split("|")
+        .map((cell) => cell.trim())
+        .filter((cell) => cell.length > 0);
+
+      // Should have 4 columns: #, Full Comment, Spam, Confidence
+      if (cells.length >= 4) {
+        rows.push({
+          comment: cells[1], // Full comment text
+          spam: cells[2], // YES/NO
+          confidence: cells[3], // Confidence level
+        });
+      }
+    }
+  }
+
+  return rows;
+}
+
+// Render complete table with all accumulated rows
+function renderCompleteTable() {
+  if (allAnalysisRows.length === 0) {
+    return "";
+  }
+
+  // Build markdown table
+  let table = "| # | Full Comment | Spam (YES/NO) | Confidence (1-10) |\n";
+  table += "|---|---|---|---|\n";
+
+  // Add all rows with sequential numbering
+  allAnalysisRows.forEach((row, index) => {
+    const rowNumber = index + 1;
+    table += `| ${rowNumber} | ${row.comment} | ${row.spam} | ${row.confidence} |\n`;
+  });
+
+  return table;
+}
+
 // Function to display results in console and optionally on the page
 function displayResults(aiResponse, comments) {
+  // Parse new rows from AI response
+  const newRows = parseTableRows(aiResponse);
+
+  // Append new rows to accumulated data
+  allAnalysisRows.push(...newRows);
+
+  // Re-render complete table with all rows
+  const completeTable = renderCompleteTable();
+
   console.log("=== SPAM ANALYSIS RESULTS ===");
-  console.log(aiResponse);
+  console.log(completeTable);
+  console.log(`\nTotal comments analyzed: ${allAnalysisRows.length}`);
   console.log("==============================");
 
   // You can also inject the results into the page if desired
