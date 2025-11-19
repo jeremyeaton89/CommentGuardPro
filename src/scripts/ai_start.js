@@ -8,17 +8,35 @@ let isEnabled = true; // Default to enabled
 let observer = null;
 let scrollTimeout = null;
 
-// Extract YouTube comments from the page
+// Map to store comment text to DOM element mapping
+const commentToElementMap = new Map();
+
+// Extract YouTube comments from the page with their DOM elements
 function extractComments() {
   const comments = [];
-  document
-    .querySelectorAll(".ytd-comment-thread-renderer yt-attributed-string span")
-    .forEach((element) => {
-      let text = element.innerText;
-      if (text && text.trim()) {
-        comments.push(text.trim());
+  // Don't clear the map - we want to preserve mappings for all comments
+
+  // Find all comment thread containers
+  const commentThreads = document.querySelectorAll(
+    ".ytd-comment-thread-renderer"
+  );
+
+  commentThreads.forEach((thread) => {
+    // Get the comment text from the thread
+    const textElement = thread.querySelector("yt-attributed-string span");
+    if (textElement) {
+      const text = textElement.innerText.trim();
+      if (text && text.length > 3) {
+        // Store mapping of comment text to the thread container
+        // Use the thread container so we can remove the entire comment
+        // Only update if not already mapped (preserve existing mappings)
+        if (!commentToElementMap.has(text)) {
+          commentToElementMap.set(text, thread);
+        }
+        comments.push(text);
       }
-    });
+    }
+  });
 
   // Remove duplicates and filter out very short comments
   const uniqueComments = [...new Set(comments)].filter(
@@ -339,6 +357,87 @@ function renderCompleteTable() {
   return table;
 }
 
+// Extract spam comments with confidence >= 5
+function extractSpamComments(confidenceThreshold = 5) {
+  return allAnalysisRows.filter((row) => {
+    // Check if marked as spam (YES) and confidence meets threshold
+    const isSpam = row.spam.trim().toUpperCase() === "YES";
+    const confidence = parseInt(row.confidence.trim(), 10);
+    return isSpam && !isNaN(confidence) && confidence >= confidenceThreshold;
+  });
+}
+
+// Remove spam comments from the DOM
+function removeSpamCommentsFromDOM(spamComments) {
+  let removedCount = 0;
+
+  spamComments.forEach((spamRow) => {
+    const commentText = spamRow.comment.trim();
+
+    // Try to find the exact match in our map
+    const element = commentToElementMap.get(commentText);
+
+    if (element && element.parentNode) {
+      // Remove the entire comment thread from the DOM
+      element.remove();
+      // Remove from map to avoid trying to remove again
+      commentToElementMap.delete(commentText);
+      removedCount++;
+      console.log(`Removed spam comment: "${commentText.substring(0, 50)}..."`);
+    } else {
+      // Fallback: try to find by partial text match
+      const commentThreads = document.querySelectorAll(
+        ".ytd-comment-thread-renderer"
+      );
+      let found = false;
+      commentThreads.forEach((thread) => {
+        if (found) return; // Already found and removed
+        const textElement = thread.querySelector("yt-attributed-string span");
+        if (textElement) {
+          const threadText = textElement.innerText.trim();
+          // Check if the comment text matches (exact or contains)
+          if (
+            threadText === commentText ||
+            threadText.includes(commentText) ||
+            commentText.includes(threadText)
+          ) {
+            thread.remove();
+            // Remove from map to avoid trying to remove again
+            commentToElementMap.delete(threadText);
+            removedCount++;
+            found = true;
+            console.log(
+              `Removed spam comment (fallback): "${commentText.substring(
+                0,
+                50
+              )}..."`
+            );
+          }
+        }
+      });
+    }
+  });
+
+  return removedCount;
+}
+
+// Render spam comments table
+function renderSpamTable(spamComments) {
+  if (spamComments.length === 0) {
+    return "";
+  }
+
+  let table = "| # | Full Comment | Spam | Confidence |\n";
+  table += "|---|---|---|---|\n";
+
+  spamComments.forEach((row, index) => {
+    const rowNumber = index + 1;
+    table += `| ${rowNumber} | ${row.comment} | ${row.spam} | ${row.confidence} |\n`;
+  });
+
+  return table;
+}
+
 // Function to display results in console and optionally on the page
 function displayResults(aiResponse, comments) {
   // Parse new rows from AI response
@@ -353,6 +452,23 @@ function displayResults(aiResponse, comments) {
   console.log("=== SPAM ANALYSIS RESULTS ===");
   console.log(completeTable);
   console.log(`\nTotal comments analyzed: ${allAnalysisRows.length}`);
+
+  // Extract and display spam comments with confidence >= 5
+  const spamComments = extractSpamComments(5);
+  if (spamComments.length > 0) {
+    const spamTable = renderSpamTable(spamComments);
+    console.log("\n=== SPAM COMMENTS (Confidence >= 5) ===");
+    console.log(spamTable);
+    console.log(`Total spam comments: ${spamComments.length}`);
+
+    // Remove spam comments from the DOM
+    const removedCount = removeSpamCommentsFromDOM(spamComments);
+    console.log(`\nRemoved ${removedCount} spam comment(s) from the page`);
+  } else {
+    console.log("\n=== SPAM COMMENTS (Confidence >= 5) ===");
+    console.log("No spam comments found with confidence >= 5");
+  }
+
   console.log("==============================");
 
   // You can also inject the results into the page if desired
