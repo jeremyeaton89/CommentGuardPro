@@ -1,5 +1,5 @@
 async function main() {
-  console.log("AI script starting... XXX");
+  console.log("AI script starting... ZZZ");
   try {
     // Get API key from Chrome storage
     const result = await chrome.storage.local.get(["openaiApiKey"]);
@@ -106,9 +106,5 @@ function displayResults(aiResponse, comments) {
   // For now, just logging to console
 }
 
-// Run the function when the DOM is loaded
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", main);
-} else {
-  main();
-}
+// Export the main function instead of running it immediately
+export { main, displayResults };

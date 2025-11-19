@@ -1,4 +1,7 @@
 node_modules
-*.bundle.js.map
-*.bundle.js 
-./src/scripts/ai_start.bundle.js
+
+# Bundle files
+**/*.bundle.js
+**/*.bundle.js.map
+*.bundle.js
+*.bundle.js.map 

@@ -6,8 +6,9 @@
   "author": "Jeremy Eaton <jeremyeaton89@gmail.com>",
   "license": "MIT",
   "scripts": {
-    "build": "esbuild src/scripts/ai_start.js --bundle --format=iife --platform=browser --outfile=src/scripts/ai_start.bundle.js --sourcemap && esbuild src/scripts/background.js --bundle --format=esm --platform=browser --outfile=src/scripts/background.bundle.js --sourcemap",
-    "watch": "esbuild src/scripts/ai_start.js --bundle --format=iife --platform=browser --outfile=src/scripts/ai_start.bundle.js --sourcemap --watch & esbuild src/scripts/background.js --bundle --format=esm --platform=browser --outfile=src/scripts/background.bundle.js --sourcemap --watch"
+    "build": "node esbuild.config.js",
+    "watch": "node esbuild.config.js --watch",
+    "start": "npm run build && npm run watch"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^2.0.27",
