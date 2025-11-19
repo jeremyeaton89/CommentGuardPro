@@ -5,6 +5,7 @@ let allAnalysisRows = [];
 let apiKey = null;
 let isAnalyzing = false;
 let isEnabled = true; // Default to enabled
+let spamAction = "delete"; // Default to delete
 let observer = null;
 let scrollTimeout = null;
 
@@ -268,9 +269,11 @@ async function main() {
     const result = await chrome.storage.local.get([
       "openaiApiKey",
       "extensionEnabled",
+      "spamAction",
     ]);
     apiKey = result.openaiApiKey;
     isEnabled = result.extensionEnabled !== false; // Default to true
+    spamAction = result.spamAction || "delete"; // Default to delete
 
     if (!apiKey) {
       console.error(
@@ -282,10 +285,14 @@ async function main() {
     // Trim whitespace
     apiKey = apiKey.trim();
 
-    // Listen for messages from popup to enable/disable
+    // Listen for messages from popup to enable/disable or change spam action
     chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       if (request.action === "toggleExtension") {
         setEnabled(request.enabled);
+        sendResponse({ success: true });
+      } else if (request.action === "spamActionChanged") {
+        spamAction = request.spamAction || "delete";
+        console.log(`Spam action changed to: ${spamAction}`);
         sendResponse({ success: true });
       }
       return true;
@@ -376,9 +383,33 @@ function extractSpamComments(confidenceThreshold = 5) {
   });
 }
 
-// Remove spam comments from the DOM
+// Highlight spam comment by replacing with red text div
+function highlightSpamComment(element, commentText) {
+  if (!element || !element.parentNode) {
+    return false;
+  }
+
+  // Create a replacement div with red text
+  const highlightDiv = document.createElement("div");
+  highlightDiv.style.color = "#dc3545"; // Red color
+  highlightDiv.style.fontSize = "14px";
+  highlightDiv.style.lineHeight = "1.4";
+  highlightDiv.style.padding = "8px";
+  highlightDiv.style.minHeight = "20px"; // Minimum height to render text
+  highlightDiv.textContent = commentText;
+
+  // Replace the comment thread with the highlight div
+  element.parentNode.replaceChild(highlightDiv, element);
+
+  // Remove from map since it's been replaced
+  commentToElementMap.delete(commentText);
+
+  return true;
+}
+
+// Remove or highlight spam comments from the DOM based on spamAction setting
 function removeSpamCommentsFromDOM(spamComments) {
-  let removedCount = 0;
+  let processedCount = 0;
 
   spamComments.forEach((spamRow) => {
     const commentText = spamRow.comment.trim();
@@ -387,12 +418,24 @@ function removeSpamCommentsFromDOM(spamComments) {
     const element = commentToElementMap.get(commentText);
 
     if (element && element.parentNode) {
-      // Remove the entire comment thread from the DOM
-      element.remove();
-      // Remove from map to avoid trying to remove again
-      commentToElementMap.delete(commentText);
-      removedCount++;
-      console.log(`Removed spam comment: "${commentText.substring(0, 50)}..."`);
+      if (spamAction === "highlight") {
+        // Highlight instead of delete
+        if (highlightSpamComment(element, commentText)) {
+          processedCount++;
+          console.log(
+            `Highlighted spam comment: "${commentText.substring(0, 50)}..."`
+          );
+        }
+      } else {
+        // Remove the entire comment thread from the DOM
+        element.remove();
+        // Remove from map to avoid trying to remove again
+        commentToElementMap.delete(commentText);
+        processedCount++;
+        console.log(
+          `Removed spam comment: "${commentText.substring(0, 50)}..."`
+        );
+      }
     } else {
       // Fallback: try to find by partial text match
       const commentThreads = document.querySelectorAll(
@@ -400,7 +443,7 @@ function removeSpamCommentsFromDOM(spamComments) {
       );
       let found = false;
       commentThreads.forEach((thread) => {
-        if (found) return; // Already found and removed
+        if (found) return; // Already found and processed
         const textElement = thread.querySelector("yt-attributed-string span");
         if (textElement) {
           const threadText = textElement.innerText.trim();
@@ -410,24 +453,38 @@ function removeSpamCommentsFromDOM(spamComments) {
             threadText.includes(commentText) ||
             commentText.includes(threadText)
           ) {
-            thread.remove();
-            // Remove from map to avoid trying to remove again
-            commentToElementMap.delete(threadText);
-            removedCount++;
-            found = true;
-            console.log(
-              `Removed spam comment (fallback): "${commentText.substring(
-                0,
-                50
-              )}..."`
-            );
+            if (spamAction === "highlight") {
+              // Highlight instead of delete
+              if (highlightSpamComment(thread, commentText)) {
+                processedCount++;
+                found = true;
+                console.log(
+                  `Highlighted spam comment (fallback): "${commentText.substring(
+                    0,
+                    50
+                  )}..."`
+                );
+              }
+            } else {
+              thread.remove();
+              // Remove from map to avoid trying to remove again
+              commentToElementMap.delete(threadText);
+              processedCount++;
+              found = true;
+              console.log(
+                `Removed spam comment (fallback): "${commentText.substring(
+                  0,
+                  50
+                )}..."`
+              );
+            }
           }
         }
       });
     }
   });
 
-  return removedCount;
+  return processedCount;
 }
 
 // Render spam comments table
@@ -470,9 +527,14 @@ function displayResults(aiResponse, comments) {
     console.log(spamTable);
     console.log(`Total spam comments: ${spamComments.length}`);
 
-    // Remove spam comments from the DOM
-    const removedCount = removeSpamCommentsFromDOM(spamComments);
-    console.log(`\nRemoved ${removedCount} spam comment(s) from the page`);
+    // Remove or highlight spam comments from the DOM
+    const processedCount = removeSpamCommentsFromDOM(spamComments);
+    const actionText = spamAction === "highlight" ? "highlighted" : "removed";
+    console.log(
+      `\n${
+        actionText.charAt(0).toUpperCase() + actionText.slice(1)
+      } ${processedCount} spam comment(s) from the page`
+    );
   } else {
     console.log("\n=== SPAM COMMENTS (Confidence >= 5) ===");
     console.log("No spam comments found with confidence >= 5");

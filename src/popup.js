@@ -4,6 +4,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const result = await chrome.storage.local.get([
       "openaiApiKey",
       "extensionEnabled",
+      "spamAction",
     ]);
 
     // Load API key
@@ -14,6 +15,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Load enabled state (default to true if not set)
     const isEnabled = result.extensionEnabled !== false; // Default to true
     updateToggleButton(isEnabled);
+
+    // Load spam action (default to "delete" if not set)
+    const spamAction = result.spamAction || "delete";
+    if (spamAction === "highlight") {
+      document.getElementById("spamActionHighlight").checked = true;
+    } else {
+      document.getElementById("spamActionDelete").checked = true;
+    }
   } catch (error) {
     console.error("Error loading settings:", error);
   }
@@ -55,6 +64,27 @@ document.getElementById("enabledToggle").addEventListener("click", async () => {
   } catch (error) {
     console.error("Error toggling extension:", error);
   }
+});
+
+// Handle spam action change
+document.querySelectorAll('input[name="spamAction"]').forEach((radio) => {
+  radio.addEventListener("change", async (e) => {
+    try {
+      await chrome.storage.local.set({ spamAction: e.target.value });
+      
+      // Notify content scripts of the change
+      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+        if (tabs[0]) {
+          chrome.tabs.sendMessage(tabs[0].id, {
+            action: "spamActionChanged",
+            spamAction: e.target.value,
+          });
+        }
+      });
+    } catch (error) {
+      console.error("Error saving spam action:", error);
+    }
+  });
 });
 
 // Handle form submission

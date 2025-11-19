@@ -102,6 +102,26 @@
     .toggle-button:not(.enabled):active {
       background-color: #545b62;
     }
+    .radio-group {
+      display: flex;
+      gap: 15px;
+      margin-top: 5px;
+    }
+    .radio-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: normal;
+      cursor: pointer;
+    }
+    .radio-label input[type="radio"] {
+      margin: 0;
+      cursor: pointer;
+    }
+    .radio-label span {
+      user-select: none;
+    }
   </style>
 </head>
 <body>
@@ -112,6 +132,20 @@
     <button type="button" id="enabledToggle" class="toggle-button">
       <span id="toggleText">Loading...</span>
     </button>
+  </div>
+
+  <div class="form-group">
+    <label>Spam Action</label>
+    <div class="radio-group">
+      <label class="radio-label">
+        <input type="radio" name="spamAction" value="delete" id="spamActionDelete" />
+        <span>Delete</span>
+      </label>
+      <label class="radio-label">
+        <input type="radio" name="spamAction" value="highlight" id="spamActionHighlight" />
+        <span>Highlight</span>
+      </label>
+    </div>
   </div>
 
   <form id="apiKeyForm">
