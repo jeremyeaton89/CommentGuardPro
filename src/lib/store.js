@@ -121,6 +121,9 @@ export async function saveAnalysis(videoId, newAnalysisData) {
       mergedComments = existingComments;
     }
 
+    // Calculate total comments count after merging
+    const commentsCount = mergedComments.length;
+
     // Use Firebase REST API to save
     const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/video_analyses/${videoId}`;
 
@@ -133,6 +136,7 @@ export async function saveAnalysis(videoId, newAnalysisData) {
             timestamp: Date.now(),
           }),
         },
+        comments_count: { integerValue: commentsCount.toString() },
         updated_at: { timestampValue: new Date().toISOString() },
       },
     };
@@ -158,7 +162,7 @@ export async function saveAnalysis(videoId, newAnalysisData) {
 
     const responseData = await response.json();
     console.log(
-      `✅ Successfully saved analysis to Firebase for video ${videoId} (${mergedComments.length} total comments)`
+      `✅ Successfully saved analysis to Firebase for video ${videoId} (${commentsCount} total comments)`
     );
     console.log("Firebase response:", responseData);
     return true;
