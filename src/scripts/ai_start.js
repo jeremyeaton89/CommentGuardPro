@@ -149,14 +149,30 @@ function processCachedAnalysis(cachedData, allOnScreenComments) {
   const matchedRows = [];
   const unmatchedComments = [];
 
+  // Helper function to normalize comment text for comparison
+  const normalizeComment = (text) => {
+    return text
+      .trim()
+      .replace(/\s+/g, " ") // Replace multiple whitespace with single space
+      .replace(/\n+/g, " ") // Replace newlines with space
+      .toLowerCase();
+  };
+
   // Match ALL on-screen comments to cached data
   allOnScreenComments.forEach((item) => {
     const key = `${item.username}:${item.comment}`;
-    const matched = cachedComments.find(
-      (cached) =>
-        cached.username === item.username &&
-        cached.comment.trim() === item.comment.trim()
-    );
+    const normalizedOnScreen = normalizeComment(item.comment);
+    const normalizedUsername = item.username.trim().toLowerCase();
+
+    const matched = cachedComments.find((cached) => {
+      const normalizedCached = normalizeComment(cached.comment);
+      const normalizedCachedUsername = cached.username.trim().toLowerCase();
+
+      return (
+        normalizedCachedUsername === normalizedUsername &&
+        normalizedCached === normalizedOnScreen
+      );
+    });
 
     if (matched && matched.analysis) {
       // Use cached analysis
@@ -170,6 +186,16 @@ function processCachedAnalysis(cachedData, allOnScreenComments) {
     } else {
       // Not in cache - needs AI analysis
       unmatchedComments.push(item);
+      if (cachedComments.length > 0) {
+        // Debug: log why it didn't match (only for first few unmatched)
+        if (unmatchedComments.length <= 3) {
+          console.log(
+            `🔍 Unmatched comment: "${item.comment.substring(0, 50)}..." by ${
+              item.username
+            }`
+          );
+        }
+      }
     }
   });
 
@@ -329,26 +355,49 @@ Use markdown table format. Number each row starting from 1.`;
             // Mark these comments as analyzed and save to cache
             const commentsToSave = [];
             parsedRows.forEach((row) => {
-              const key = `${row.username}:${row.comment}`;
-              analyzedComments.add(key);
+              // Find the original comment - use normalized matching to find it
+              const normalizeComment = (text) => {
+                return text
+                  .trim()
+                  .replace(/\s+/g, " ")
+                  .replace(/\n+/g, " ")
+                  .toLowerCase();
+              };
 
-              // Find the original comment to get rating and replyCount
-              const originalComment = commentsToAnalyze.find(
-                (c) =>
-                  c.username === row.username &&
-                  c.comment.trim() === row.comment.trim()
-              );
+              const originalComment = commentsToAnalyze.find((c) => {
+                const normalizedOriginal = normalizeComment(c.comment);
+                const normalizedRow = normalizeComment(row.comment);
+                const normalizedOriginalUser = c.username.trim().toLowerCase();
+                const normalizedRowUser = row.username.trim().toLowerCase();
 
-              commentsToSave.push({
-                username: row.username,
-                comment: row.comment,
-                rating: originalComment?.rating || 0,
-                replyCount: originalComment?.replyCount || 0,
-                analysis: {
-                  spam: row.spam,
-                  confidence: row.confidence,
-                },
+                return (
+                  normalizedOriginalUser === normalizedRowUser &&
+                  normalizedOriginal === normalizedRow
+                );
               });
+
+              if (originalComment) {
+                // Use the ORIGINAL extracted comment text, not the parsed version
+                const key = `${originalComment.username}:${originalComment.comment}`;
+                analyzedComments.add(key);
+
+                commentsToSave.push({
+                  username: originalComment.username,
+                  comment: originalComment.comment, // Use original text
+                  rating: originalComment.rating || 0,
+                  replyCount: originalComment.replyCount || 0,
+                  analysis: {
+                    spam: row.spam,
+                    confidence: row.confidence,
+                  },
+                });
+              } else {
+                console.warn(
+                  `⚠️ Could not find original comment for: ${
+                    row.username
+                  }: ${row.comment.substring(0, 50)}`
+                );
+              }
             });
 
             console.log(
