@@ -20,7 +20,7 @@ import {
 // Map to store comment text to DOM element mapping
 const commentToElementMap = new Map();
 
-// Extract YouTube comments from the page with their DOM elements
+// Extract YouTube comments from the page with their DOM elements and usernames
 function extractComments() {
   const comments = [];
   // Don't clear the map - we want to preserve mappings for all comments
@@ -33,50 +33,80 @@ function extractComments() {
   commentThreads.forEach((thread) => {
     // Get the comment text from the thread
     const textElement = thread.querySelector("yt-attributed-string span");
+    // Get the username - try multiple selectors
+    const authorElement = thread.querySelector(
+      "#author-text, ytd-comment-renderer #author-text, #author-text span"
+    );
+    const username = authorElement ? authorElement.innerText.trim() : "Unknown";
+
     if (textElement) {
       const text = textElement.innerText.trim();
       if (text && text.length > 3) {
-        // Store mapping of comment text to the thread container
-        // Use the thread container so we can remove the entire comment
+        // Create unique key from username + comment for mapping
+        const commentKey = `${username}:${text}`;
+
+        // Store mapping of comment key to the thread container
         // Only update if not already mapped (preserve existing mappings)
-        if (!commentToElementMap.has(text)) {
-          commentToElementMap.set(text, thread);
+        if (!commentToElementMap.has(commentKey)) {
+          commentToElementMap.set(commentKey, thread);
         }
-        comments.push(text);
+
+        comments.push({
+          username: username,
+          comment: text,
+        });
       }
     }
   });
 
-  // Remove duplicates and filter out very short comments
-  const uniqueComments = [...new Set(comments)].filter(
-    (comment) => comment.length > 3
-  );
+  // Remove duplicates based on username + comment combination
+  const uniqueComments = [];
+  const seen = new Set();
+  comments.forEach((item) => {
+    const key = `${item.username}:${item.comment}`;
+    if (!seen.has(key) && item.comment.length > 3) {
+      seen.add(key);
+      uniqueComments.push(item);
+    }
+  });
 
   return uniqueComments;
 }
 
 // Get only new comments that haven't been analyzed
 function getNewComments(allComments) {
-  return allComments.filter((comment) => !analyzedComments.has(comment));
+  return allComments.filter((item) => {
+    const key = `${item.username}:${item.comment}`;
+    return !analyzedComments.has(key);
+  });
 }
 
 // Process cached analysis results
 function processCachedAnalysis(cachedData, newComments) {
-  if (!cachedData || !cachedData.rows) {
+  if (!cachedData || !cachedData.comments) {
     return false;
   }
 
   // Match cached comments to new comments
-  const cachedRows = cachedData.rows || [];
+  const cachedComments = cachedData.comments || [];
   const matchedRows = [];
 
-  newComments.forEach((comment) => {
-    const matched = cachedRows.find(
-      (row) => row.comment.trim() === comment.trim()
+  newComments.forEach((item) => {
+    const key = `${item.username}:${item.comment}`;
+    const matched = cachedComments.find(
+      (cached) =>
+        cached.username === item.username &&
+        cached.comment.trim() === item.comment.trim()
     );
-    if (matched) {
-      matchedRows.push(matched);
-      analyzedComments.add(comment);
+    if (matched && matched.analysis) {
+      // Convert cached comment with analysis to row format
+      matchedRows.push({
+        username: matched.username,
+        comment: matched.comment,
+        spam: matched.analysis.spam,
+        confidence: matched.analysis.confidence,
+      });
+      analyzedComments.add(key);
     }
   });
 
@@ -146,7 +176,7 @@ async function analyzeComments(newComments) {
   try {
     // Build a prompt for spam analysis
     const commentsText = newComments
-      .map((comment, index) => `${index + 1}. ${comment}`)
+      .map((item, index) => `${index + 1}. [${item.username}]: ${item.comment}`)
       .join("\n");
 
     const prompt = `Analyze the following YouTube comments and determine which ones are likely spam. For each comment, provide:
@@ -226,20 +256,40 @@ Use markdown table format. Number each row starting from 1.`;
 
           if (response && response.success) {
             console.log("AI spam analysis:", response.text);
-            displayResults(response.text, newComments);
 
-            // Mark these comments as analyzed
-            newComments.forEach((comment) => analyzedComments.add(comment));
+            // Parse rows with original comments for username matching
+            const parsedRows = parseTableRows(response.text, newComments);
+
+            // Add parsed rows to allAnalysisRows
+            allAnalysisRows.push(...parsedRows);
+
+            // Mark these comments as analyzed and save to cache
+            const commentsToSave = [];
+            parsedRows.forEach((row) => {
+              const key = `${row.username}:${row.comment}`;
+              analyzedComments.add(key);
+
+              commentsToSave.push({
+                username: row.username,
+                comment: row.comment,
+                analysis: {
+                  spam: row.spam,
+                  confidence: row.confidence,
+                },
+              });
+            });
+
             console.log(
               `Marked ${newComments.length} comments as analyzed. Total analyzed: ${analyzedComments.size}`
             );
 
+            // Display results (after parsing)
+            displayResults(response.text, newComments);
+
             // Save to cache
-            if (cacheEnabled && currentVideoId) {
-              // Save the parsed rows for this batch
-              const newRows = parseTableRows(response.text);
+            if (cacheEnabled && currentVideoId && commentsToSave.length > 0) {
               const cacheData = {
-                rows: newRows,
+                comments: commentsToSave,
                 timestamp: Date.now(),
               };
               saveAnalysis(currentVideoId, cacheData).catch((err) => {
@@ -402,7 +452,8 @@ async function main() {
 }
 
 // Parse markdown table rows from AI response
-function parseTableRows(aiResponse) {
+// Note: AI response includes [username]: comment format, we need to extract both
+function parseTableRows(aiResponse, originalComments) {
   const rows = [];
   const lines = aiResponse.split("\n");
   let foundHeader = false;
@@ -432,8 +483,31 @@ function parseTableRows(aiResponse) {
 
       // Should have 4 columns: #, Full Comment, Spam, Confidence
       if (cells.length >= 4) {
+        const commentText = cells[1]; // May include [username]: comment
+        // Extract username and comment from the text
+        let username = "Unknown";
+        let comment = commentText;
+
+        // Try to match with original comments to get username
+        const match = originalComments.find(
+          (item) =>
+            commentText.includes(item.comment) || item.comment === commentText
+        );
+        if (match) {
+          username = match.username;
+          comment = match.comment;
+        } else if (commentText.includes("]: ")) {
+          // Extract from [username]: comment format
+          const match2 = commentText.match(/\[([^\]]+)\]:\s*(.+)/);
+          if (match2) {
+            username = match2[1];
+            comment = match2[2];
+          }
+        }
+
         rows.push({
-          comment: cells[1], // Full comment text
+          username: username,
+          comment: comment,
           spam: cells[2], // YES/NO
           confidence: cells[3], // Confidence level
         });
@@ -451,13 +525,15 @@ function renderCompleteTable() {
   }
 
   // Build markdown table
-  let table = "| # | Full Comment | Spam (YES/NO) | Confidence (1-10) |\n";
-  table += "|---|---|---|---|\n";
+  let table =
+    "| # | Username | Comment | Spam (YES/NO) | Confidence (1-10) |\n";
+  table += "|---|---|---|---|---|\n";
 
   // Add all rows with sequential numbering
   allAnalysisRows.forEach((row, index) => {
     const rowNumber = index + 1;
-    table += `| ${rowNumber} | ${row.comment} | ${row.spam} | ${row.confidence} |\n`;
+    const username = row.username || "Unknown";
+    table += `| ${rowNumber} | ${username} | ${row.comment} | ${row.spam} | ${row.confidence} |\n`;
   });
 
   return table;
@@ -502,10 +578,12 @@ function removeSpamCommentsFromDOM(spamComments) {
   let processedCount = 0;
 
   spamComments.forEach((spamRow) => {
+    const username = spamRow.username || "Unknown";
     const commentText = spamRow.comment.trim();
+    const commentKey = `${username}:${commentText}`;
 
     // Try to find the exact match in our map
-    const element = commentToElementMap.get(commentText);
+    const element = commentToElementMap.get(commentKey);
 
     if (element && element.parentNode) {
       if (spamAction === "highlight") {
@@ -520,7 +598,7 @@ function removeSpamCommentsFromDOM(spamComments) {
         // Remove the entire comment thread from the DOM
         element.remove();
         // Remove from map to avoid trying to remove again
-        commentToElementMap.delete(commentText);
+        commentToElementMap.delete(commentKey);
         processedCount++;
         console.log(
           `Removed spam comment: "${commentText.substring(0, 50)}..."`
@@ -535,19 +613,29 @@ function removeSpamCommentsFromDOM(spamComments) {
       commentThreads.forEach((thread) => {
         if (found) return; // Already found and processed
         const textElement = thread.querySelector("yt-attributed-string span");
+        const authorElement = thread.querySelector(
+          "#author-text, ytd-comment-renderer #author-text, #author-text span"
+        );
+        const threadUsername = authorElement
+          ? authorElement.innerText.trim()
+          : "Unknown";
+
         if (textElement) {
           const threadText = textElement.innerText.trim();
-          // Check if the comment text matches (exact or contains)
+          // Check if the comment text matches (exact or contains) and username matches
           if (
-            threadText === commentText ||
-            threadText.includes(commentText) ||
-            commentText.includes(threadText)
+            (threadText === commentText ||
+              threadText.includes(commentText) ||
+              commentText.includes(threadText)) &&
+            (threadUsername === username || username === "Unknown")
           ) {
             if (spamAction === "highlight") {
               // Highlight instead of delete
               if (highlightSpamComment(thread, commentText)) {
                 processedCount++;
                 found = true;
+                const threadKey = `${threadUsername}:${threadText}`;
+                commentToElementMap.delete(threadKey);
                 console.log(
                   `Highlighted spam comment (fallback): "${commentText.substring(
                     0,
@@ -558,7 +646,8 @@ function removeSpamCommentsFromDOM(spamComments) {
             } else {
               thread.remove();
               // Remove from map to avoid trying to remove again
-              commentToElementMap.delete(threadText);
+              const threadKey = `${threadUsername}:${threadText}`;
+              commentToElementMap.delete(threadKey);
               processedCount++;
               found = true;
               console.log(
@@ -583,12 +672,13 @@ function renderSpamTable(spamComments) {
     return "";
   }
 
-  let table = "| # | Full Comment | Spam | Confidence |\n";
-  table += "|---|---|---|---|\n";
+  let table = "| # | Username | Comment | Spam | Confidence |\n";
+  table += "|---|---|---|---|---|\n";
 
   spamComments.forEach((row, index) => {
     const rowNumber = index + 1;
-    table += `| ${rowNumber} | ${row.comment} | ${row.spam} | ${row.confidence} |\n`;
+    const username = row.username || "Unknown";
+    table += `| ${rowNumber} | ${username} | ${row.comment} | ${row.spam} | ${row.confidence} |\n`;
   });
 
   return table;
@@ -596,11 +686,8 @@ function renderSpamTable(spamComments) {
 
 // Function to display results in console and optionally on the page
 function displayResults(aiResponse, comments) {
-  // Parse new rows from AI response
-  const newRows = parseTableRows(aiResponse);
-
-  // Append new rows to accumulated data
-  allAnalysisRows.push(...newRows);
+  // Note: Parsing and adding to allAnalysisRows is already done in analyzeComments
+  // This function just displays the results
 
   // Re-render complete table with all rows
   const completeTable = renderCompleteTable();

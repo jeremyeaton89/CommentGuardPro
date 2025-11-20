@@ -2,11 +2,15 @@
 // Uses Firebase Firestore (free tier) for fast, scalable storage
 
 // Firebase configuration
-// TODO: Replace with your Firebase project ID
-// Get this from: https://console.firebase.google.com/project/_/settings/general
-// Note: We use REST API, so only projectId is needed
+// Note: We use REST API, so only projectId is needed for current implementation
 const FIREBASE_CONFIG = {
-  projectId: "YOUR_PROJECT_ID",
+  apiKey: "AIzaSyBsiaKaxE3gtJerxCSlN3G1aK21O7udOyY",
+  authDomain: "commentguardpro-a6ab8.firebaseapp.com",
+  projectId: "commentguardpro-a6ab8",
+  storageBucket: "commentguardpro-a6ab8.firebasestorage.app",
+  messagingSenderId: "170787644682",
+  appId: "1:170787644682:web:6d89958dc061140a4a46f3",
+  measurementId: "G-J891YMKW4W",
 };
 
 // Extract YouTube video ID from URL
@@ -31,14 +35,14 @@ export function extractVideoId(url) {
 
 // Get cached analysis results for a video (using REST API for simplicity)
 export async function getCachedAnalysis(videoId) {
-  if (!videoId || !FIREBASE_CONFIG.projectId || FIREBASE_CONFIG.projectId === "YOUR_PROJECT_ID") {
+  if (!videoId || !FIREBASE_CONFIG.projectId) {
     return null;
   }
 
   try {
     // Use Firebase REST API (no SDK needed)
     const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/video_analyses/${videoId}`;
-    
+
     const response = await fetch(url, {
       method: "GET",
       headers: {
@@ -52,7 +56,13 @@ export async function getCachedAnalysis(videoId) {
     }
 
     if (!response.ok) {
-      console.error("Failed to fetch cached analysis:", response.statusText);
+      const errorText = await response.text();
+      console.error(
+        `Failed to fetch cached analysis from Firebase:`,
+        response.status,
+        response.statusText,
+        errorText
+      );
       return null;
     }
 
@@ -60,12 +70,12 @@ export async function getCachedAnalysis(videoId) {
     if (data && data.fields) {
       // Parse Firestore document format
       const analysisData = JSON.parse(data.fields.analysis_data.stringValue);
-      
+
       // Check if cache is still valid (e.g., less than 7 days old)
       const updatedAt = new Date(data.fields.updated_at.timestampValue);
       const cacheAge = Date.now() - updatedAt.getTime();
       const maxAge = 7 * 24 * 60 * 60 * 1000; // 7 days
-      
+
       if (cacheAge < maxAge) {
         console.log(`Using cached analysis for video ${videoId}`);
         return analysisData;
@@ -84,42 +94,45 @@ export async function getCachedAnalysis(videoId) {
 
 // Save analysis results to cache (merges with existing data)
 export async function saveAnalysis(videoId, newAnalysisData) {
-  if (!videoId || !FIREBASE_CONFIG.projectId || FIREBASE_CONFIG.projectId === "YOUR_PROJECT_ID") {
+  if (!videoId || !FIREBASE_CONFIG.projectId) {
     return false;
   }
 
   try {
     // Get existing data first to merge
     const existing = await getCachedAnalysis(videoId);
-    let mergedRows = newAnalysisData.rows || [];
+    let mergedComments = newAnalysisData.comments || [];
 
-    if (existing && existing.rows) {
-      // Merge: combine existing rows with new rows, avoiding duplicates
-      const existingRows = existing.rows;
-      const existingComments = new Set(
-        existingRows.map((row) => row.comment.trim())
+    if (existing && existing.comments) {
+      // Merge: combine existing comments with new comments, avoiding duplicates
+      const existingComments = existing.comments;
+      const existingKeys = new Set(
+        existingComments.map((c) => `${c.username}:${c.comment.trim()}`)
       );
 
-      // Add new rows that don't already exist
-      newAnalysisData.rows.forEach((row) => {
-        if (!existingComments.has(row.comment.trim())) {
-          existingRows.push(row);
+      // Add new comments that don't already exist
+      newAnalysisData.comments.forEach((comment) => {
+        const key = `${comment.username}:${comment.comment.trim()}`;
+        if (!existingKeys.has(key)) {
+          existingComments.push(comment);
         }
       });
 
-      mergedRows = existingRows;
+      mergedComments = existingComments;
     }
 
     // Use Firebase REST API to save
     const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/video_analyses/${videoId}`;
-    
+
     const document = {
       fields: {
         video_id: { stringValue: videoId },
-        analysis_data: { stringValue: JSON.stringify({
-          rows: mergedRows,
-          timestamp: Date.now(),
-        })},
+        analysis_data: {
+          stringValue: JSON.stringify({
+            comments: mergedComments,
+            timestamp: Date.now(),
+          }),
+        },
         updated_at: { timestampValue: new Date().toISOString() },
       },
     };
@@ -133,11 +146,21 @@ export async function saveAnalysis(videoId, newAnalysisData) {
     });
 
     if (!response.ok) {
-      console.error("Failed to save analysis:", response.statusText);
+      const errorText = await response.text();
+      console.error(
+        `Failed to save analysis to Firebase:`,
+        response.status,
+        response.statusText,
+        errorText
+      );
       return false;
     }
 
-    console.log(`Saved analysis for video ${videoId} (${mergedRows.length} total rows)`);
+    const responseData = await response.json();
+    console.log(
+      `✅ Successfully saved analysis to Firebase for video ${videoId} (${mergedComments.length} total comments)`
+    );
+    console.log("Firebase response:", responseData);
     return true;
   } catch (error) {
     console.error("Error saving analysis:", error);
@@ -154,4 +177,3 @@ export async function shouldUseCache() {
     return true; // Default to using cache
   }
 }
-

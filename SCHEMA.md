@@ -1,0 +1,133 @@
+# Store Schema Documentation
+
+This document defines the data schema for the Firebase Firestore store used to cache YouTube comment analysis results.
+
+## Firestore Collection
+
+**Collection Name:** `video_analyses`
+
+**Document ID:** YouTube video ID (e.g., `"dQw4w9WgXcQ"`)
+
+## Document Structure
+
+### Firestore Document Format
+
+```typescript
+{
+  fields: {
+    video_id: {
+      stringValue: string  // YouTube video ID
+    },
+    analysis_data: {
+      stringValue: string  // JSON stringified AnalysisData
+    },
+    updated_at: {
+      timestampValue: string  // ISO 8601 timestamp
+    }
+  }
+}
+```
+
+### Parsed Data Structure (AnalysisData)
+
+```typescript
+interface AnalysisData {
+  comments: CommentWithAnalysis[];
+  timestamp: number;  // Unix timestamp in milliseconds
+}
+
+interface CommentWithAnalysis {
+  username: string;   // YouTube username/author name
+  comment: string;    // Full comment text
+  analysis: {
+    spam: string;     // "YES" | "NO"
+    confidence: string; // "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10"
+  };
+}
+```
+
+## Example Document
+
+### Firestore Document (raw)
+```json
+{
+  "fields": {
+    "video_id": {
+      "stringValue": "dQw4w9WgXcQ"
+    },
+    "analysis_data": {
+      "stringValue": "{\"comments\":[{\"username\":\"JohnDoe\",\"comment\":\"Great video!\",\"analysis\":{\"spam\":\"NO\",\"confidence\":\"2\"}},{\"username\":\"SpamBot123\",\"comment\":\"Check out this crypto coin!\",\"analysis\":{\"spam\":\"YES\",\"confidence\":\"8\"}}],\"timestamp\":1705320000000}"
+    },
+    "updated_at": {
+      "timestampValue": "2024-01-15T10:30:00.000Z"
+    }
+  }
+}
+```
+
+### Parsed AnalysisData
+```json
+{
+  "comments": [
+    {
+      "username": "JohnDoe",
+      "comment": "Great video!",
+      "analysis": {
+        "spam": "NO",
+        "confidence": "2"
+      }
+    },
+    {
+      "username": "SpamBot123",
+      "comment": "Check out this crypto coin!",
+      "analysis": {
+        "spam": "YES",
+        "confidence": "8"
+      }
+    }
+  ],
+  "timestamp": 1705320000000
+}
+```
+
+## Data Constraints
+
+### Unique Key
+- Comments are uniquely identified by: `${username}:${comment.trim()}`
+- Duplicate comments (same username + same text) are automatically merged
+
+### Cache Expiration
+- Cache is considered valid for **7 days** from `updated_at` timestamp
+- Expired caches are ignored and new analysis is performed
+
+### Field Descriptions
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `video_id` | string | YouTube video ID (document ID) | Yes |
+| `analysis_data` | string | JSON stringified `AnalysisData` object | Yes |
+| `updated_at` | timestamp | ISO 8601 timestamp of last update | Yes |
+| `comments` | array | Array of `CommentWithAnalysis` objects | Yes |
+| `timestamp` | number | Unix timestamp (ms) when data was created | Yes |
+| `username` | string | YouTube username/author name | Yes |
+| `comment` | string | Full comment text | Yes |
+| `analysis.spam` | string | "YES" or "NO" | Yes |
+| `analysis.confidence` | string | Confidence level "1" through "10" | Yes |
+
+## Usage Notes
+
+1. **Merging Strategy**: When saving new analysis, existing comments are preserved and new comments are appended (duplicates are skipped)
+
+2. **Storage Format**: `analysis_data` is stored as a JSON string because Firestore REST API requires explicit field types
+
+3. **Cache Invalidation**: Cache age is calculated from `updated_at` field, not the `timestamp` inside `analysis_data`
+
+4. **Document ID**: The document ID is the YouTube video ID, making lookups very fast
+
+## Related Files
+
+- `src/lib/store.js` - Implementation of store functions
+- `src/scripts/ai_start.js` - Usage of store functions
+- `FIREBASE_SETUP.md` - Firebase setup instructions
+
+
