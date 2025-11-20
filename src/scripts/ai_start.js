@@ -2,6 +2,8 @@
 const analyzedComments = new Set();
 // Store all analysis results (table rows)
 let allAnalysisRows = [];
+// Track current video ID to clear data when video changes
+let currentVideoId = null;
 let apiKey = null;
 let isAnalyzing = false;
 let isEnabled = true; // Default to enabled
@@ -445,6 +447,19 @@ Use markdown table format. Number each row starting from 1.`;
 function checkAndAnalyzeComments() {
   if (!isEnabled) {
     return; // Don't analyze if extension is disabled
+  }
+
+  const videoId = extractVideoId(window.location.href);
+  
+  // If video changed, clear previous analysis data
+  if (videoId && videoId !== currentVideoId) {
+    console.log(`🔄 Video changed from ${currentVideoId} to ${videoId} - clearing analysis data`);
+    allAnalysisRows = [];
+    analyzedComments.clear();
+    commentToElementMap.clear();
+    currentVideoId = videoId;
+  } else if (!currentVideoId && videoId) {
+    currentVideoId = videoId;
   }
 
   const allComments = extractComments();
