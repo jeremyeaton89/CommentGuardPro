@@ -256,10 +256,6 @@ async function analyzeComments(allComments) {
     return;
   }
 
-  console.log(
-    `🤖 Analyzing ${commentsToAnalyze.length} new comments with AI...`
-  );
-
   // Store useCache for use in callback
   const cacheEnabled = useCache;
   const currentVideoId = videoId;
@@ -316,7 +312,13 @@ Use markdown table format. Number each row starting from 1.`;
         return;
       }
 
-      // Send message to background script to generate text
+      // Estimate prompt tokens (rough estimate: ~4 characters per token)
+      const estimatedPromptTokens = Math.ceil(prompt.length / 4);
+      console.log(
+        `%c💰 Calling AI for ${commentsToAnalyze.length} comments (cost: ${estimatedPromptTokens} prompt tokens)`,
+        "color: #dc3545; font-weight: bold;"
+      );
+
       chrome.runtime.sendMessage(
         {
           action: "generateText",
@@ -346,6 +348,15 @@ Use markdown table format. Number each row starting from 1.`;
           }
 
           if (response && response.success) {
+            // Log actual token usage if available
+            if (response.usage) {
+              const { promptTokens, completionTokens, totalTokens } =
+                response.usage;
+              console.log(
+                `%c💰 Token usage: ${totalTokens} total (${promptTokens} prompt + ${completionTokens} completion)`,
+                "color: #dc3545; font-weight: bold;"
+              );
+            }
             console.log("AI spam analysis:", response.text);
 
             // Parse rows with original comments for username matching
@@ -450,10 +461,9 @@ function checkAndAnalyzeComments() {
   }
 
   const videoId = extractVideoId(window.location.href);
-  
+
   // If video changed, clear previous analysis data
   if (videoId && videoId !== currentVideoId) {
-    console.log(`🔄 Video changed from ${currentVideoId} to ${videoId} - clearing analysis data`);
     allAnalysisRows = [];
     analyzedComments.clear();
     commentToElementMap.clear();
