@@ -39,6 +39,62 @@ function extractComments() {
     );
     const username = authorElement ? authorElement.innerText.trim() : "Unknown";
 
+    // Get likes/ratings - try multiple selectors for like button
+    const likeButton = thread.querySelector(
+      "#like-button, ytd-comment-action-buttons-renderer #like-button, ytd-toggle-button-renderer[aria-label*='like']"
+    );
+    let rating = 0;
+    if (likeButton) {
+      // Try to get the aria-label which often contains the count
+      const ariaLabel = likeButton.getAttribute("aria-label");
+      if (ariaLabel) {
+        // Extract number from aria-label like "1,234 likes" or "1.2K likes"
+        const match = ariaLabel.match(/([\d,\.]+)\s*(?:like|likes)/i);
+        if (match) {
+          const numStr = match[1].replace(/,/g, "");
+          if (numStr.includes("K")) {
+            rating = Math.round(parseFloat(numStr) * 1000);
+          } else if (numStr.includes("M")) {
+            rating = Math.round(parseFloat(numStr) * 1000000);
+          } else {
+            rating = parseInt(numStr, 10) || 0;
+          }
+        }
+      }
+      // Fallback: try to get text content directly
+      if (rating === 0) {
+        const likeText = likeButton.textContent || likeButton.innerText;
+        if (likeText) {
+          const numMatch = likeText.match(/([\d,\.]+)/);
+          if (numMatch) {
+            const numStr = numMatch[1].replace(/,/g, "");
+            rating = parseInt(numStr, 10) || 0;
+          }
+        }
+      }
+    }
+
+    // Get reply count
+    const replyButton = thread.querySelector(
+      "#reply-button, ytd-button-renderer[aria-label*='reply'], button[aria-label*='reply']"
+    );
+    let replyCount = 0;
+    if (replyButton) {
+      const replyText = replyButton.textContent || replyButton.innerText || "";
+      // Extract number from text like "Reply" (0), "5 replies", "1.2K replies"
+      const replyMatch = replyText.match(/([\d,\.]+)\s*(?:reply|replies)/i);
+      if (replyMatch) {
+        const numStr = replyMatch[1].replace(/,/g, "");
+        if (numStr.includes("K")) {
+          replyCount = Math.round(parseFloat(numStr) * 1000);
+        } else if (numStr.includes("M")) {
+          replyCount = Math.round(parseFloat(numStr) * 1000000);
+        } else {
+          replyCount = parseInt(numStr, 10) || 0;
+        }
+      }
+    }
+
     if (textElement) {
       const text = textElement.innerText.trim();
       if (text && text.length > 3) {
@@ -54,6 +110,8 @@ function extractComments() {
         comments.push({
           username: username,
           comment: text,
+          rating: rating,
+          replyCount: replyCount,
         });
       }
     }
@@ -269,9 +327,18 @@ Use markdown table format. Number each row starting from 1.`;
               const key = `${row.username}:${row.comment}`;
               analyzedComments.add(key);
 
+              // Find the original comment to get rating and replyCount
+              const originalComment = newComments.find(
+                (c) =>
+                  c.username === row.username &&
+                  c.comment.trim() === row.comment.trim()
+              );
+
               commentsToSave.push({
                 username: row.username,
                 comment: row.comment,
+                rating: originalComment?.rating || 0,
+                replyCount: originalComment?.replyCount || 0,
                 analysis: {
                   spam: row.spam,
                   confidence: row.confidence,

@@ -39,6 +39,8 @@ interface AnalysisData {
 interface CommentWithAnalysis {
   username: string;   // YouTube username/author name
   comment: string;    // Full comment text
+  rating: number;     // Number of likes/upvotes (0 if none)
+  replyCount: number; // Number of replies (0 if none)
   analysis: {
     spam: string;     // "YES" | "NO"
     confidence: string; // "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10"
@@ -56,7 +58,7 @@ interface CommentWithAnalysis {
       "stringValue": "dQw4w9WgXcQ"
     },
     "analysis_data": {
-      "stringValue": "{\"comments\":[{\"username\":\"JohnDoe\",\"comment\":\"Great video!\",\"analysis\":{\"spam\":\"NO\",\"confidence\":\"2\"}},{\"username\":\"SpamBot123\",\"comment\":\"Check out this crypto coin!\",\"analysis\":{\"spam\":\"YES\",\"confidence\":\"8\"}}],\"timestamp\":1705320000000}"
+      "stringValue": "{\"comments\":[{\"username\":\"JohnDoe\",\"comment\":\"Great video!\",\"rating\":42,\"replyCount\":3,\"analysis\":{\"spam\":\"NO\",\"confidence\":\"2\"}},{\"username\":\"SpamBot123\",\"comment\":\"Check out this crypto coin!\",\"rating\":0,\"replyCount\":0,\"analysis\":{\"spam\":\"YES\",\"confidence\":\"8\"}}],\"timestamp\":1705320000000}"
     },
     "updated_at": {
       "timestampValue": "2024-01-15T10:30:00.000Z"
@@ -72,6 +74,8 @@ interface CommentWithAnalysis {
     {
       "username": "JohnDoe",
       "comment": "Great video!",
+      "rating": 42,
+      "replyCount": 3,
       "analysis": {
         "spam": "NO",
         "confidence": "2"
@@ -80,6 +84,8 @@ interface CommentWithAnalysis {
     {
       "username": "SpamBot123",
       "comment": "Check out this crypto coin!",
+      "rating": 0,
+      "replyCount": 0,
       "analysis": {
         "spam": "YES",
         "confidence": "8"
@@ -111,6 +117,8 @@ interface CommentWithAnalysis {
 | `timestamp` | number | Unix timestamp (ms) when data was created | Yes |
 | `username` | string | YouTube username/author name | Yes |
 | `comment` | string | Full comment text | Yes |
+| `rating` | number | Number of likes/upvotes (0 if none) | Yes |
+| `replyCount` | number | Number of replies (0 if none) | Yes |
 | `analysis.spam` | string | "YES" or "NO" | Yes |
 | `analysis.confidence` | string | Confidence level "1" through "10" | Yes |
 
