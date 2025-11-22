@@ -11,7 +11,7 @@ const baseOptions = {
 const contentScriptOptions = {
   ...baseOptions,
   entryPoints: ["src/entry-content.js"],
-  outfile: "src/scripts/ai_start.bundle.js",
+  outfile: "src/scripts/start.bundle.js",
   format: "iife",
 };
 

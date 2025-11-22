@@ -17,7 +17,7 @@
   },
   "content_scripts": [
     {
-      "js": ["scripts/ai_start.bundle.js"],
+      "js": ["scripts/start.bundle.js"],
       "matches": [
         "https://developer.chrome.com/docs/extensions/*",
         "https://developer.chrome.com/docs/webstore/*",

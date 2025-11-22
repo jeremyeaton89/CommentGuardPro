@@ -1,6 +1,8 @@
 // Shared store for caching spam analysis results
 // Uses Firebase Firestore (free tier) for fast, scalable storage
 
+import logger from "./logger.js";
+
 // Firebase configuration
 // Note: We use REST API, so only projectId is needed for current implementation
 const FIREBASE_CONFIG = {
@@ -28,7 +30,7 @@ export function extractVideoId(url) {
     }
     return null;
   } catch (error) {
-    console.error("Error extracting video ID:", error);
+    logger.error("Error extracting video ID:", error);
     return null;
   }
 }
@@ -57,10 +59,8 @@ export async function getCachedAnalysis(videoId) {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error(
-        `Failed to fetch cached analysis from Firebase:`,
-        response.status,
-        response.statusText,
+      logger.error(
+        `Failed to fetch cached analysis from Firebase: ${response.status} ${response.statusText}`,
         errorText
       );
       return null;
@@ -77,17 +77,17 @@ export async function getCachedAnalysis(videoId) {
       const maxAge = 7 * 24 * 60 * 60 * 1000; // 7 days
 
       if (cacheAge < maxAge) {
-        console.log(`Using cached analysis for video ${videoId}`);
+        logger.info(`Using cached analysis for video ${videoId}`);
         return analysisData;
       } else {
-        console.log(`Cache expired for video ${videoId}`);
+        logger.info(`Cache expired for video ${videoId}`);
         return null;
       }
     }
 
     return null;
   } catch (error) {
-    console.error("Error fetching cached analysis:", error);
+    logger.error("Error fetching cached analysis:", error);
     return null;
   }
 }
@@ -151,23 +151,21 @@ export async function saveAnalysis(videoId, newAnalysisData) {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error(
-        `Failed to save analysis to Firebase:`,
-        response.status,
-        response.statusText,
+      logger.error(
+        `Failed to save analysis to Firebase: ${response.status} ${response.statusText}`,
         errorText
       );
       return false;
     }
 
     const responseData = await response.json();
-    console.log(
-      `✅ Successfully saved analysis to Firebase for video ${videoId} (${commentsCount} total comments)`
+    logger.success(
+      `Successfully saved analysis to Firebase for video ${videoId} (${commentsCount} total comments)`
     );
-    console.log("Firebase response:", responseData);
+    logger.log("Firebase response:", responseData);
     return true;
   } catch (error) {
-    console.error("Error saving analysis:", error);
+    logger.error("Error saving analysis:", error);
     return false;
   }
 }
@@ -212,10 +210,8 @@ export async function saveKeyword(phrase) {
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error(
-        `Failed to save keyword to Firebase:`,
-        response.status,
-        response.statusText,
+      logger.error(
+        `Failed to save keyword to Firebase: ${response.status} ${response.statusText}`,
         errorText
       );
       return false;
@@ -223,7 +219,135 @@ export async function saveKeyword(phrase) {
 
     return true;
   } catch (error) {
-    console.error("Error saving keyword:", error);
+    logger.error("Error saving keyword:", error);
+    return false;
+  }
+}
+
+// Get or fetch list of legitimate cryptocurrencies from Firebase/CoinMarketCap
+export async function getLegitimateCoins() {
+  if (!FIREBASE_CONFIG.projectId) {
+    return [];
+  }
+
+  try {
+    // First check Firebase for cached list
+    const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/legitimate_coins/list`;
+
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (response.ok) {
+      const data = await response.json();
+      if (data && data.fields) {
+        const coinList = JSON.parse(
+          data.fields.coin_list.stringValue
+        );
+        const updatedAt = new Date(data.fields.updated_at.timestampValue);
+        const age = Date.now() - updatedAt.getTime();
+        const maxAge = 24 * 60 * 60 * 1000; // 24 hours
+
+        // If cache is fresh (less than 24 hours), use it
+        if (age < maxAge) {
+          logger.success(
+            `Using cached legitimate coins list (${coinList.length} coins, ${Math.round(age / 1000 / 60)} minutes old)`
+          );
+          return coinList;
+        } else {
+          logger.info(
+            `Cached coin list expired (${Math.round(age / 1000 / 60 / 60)} hours old), fetching new list...`
+          );
+        }
+      }
+    } else if (response.status === 404) {
+      logger.info("No cached coin list found, fetching from CoinMarketCap...");
+    }
+
+    // Fetch new list from CoinMarketCap via background script (to avoid CORS)
+    const coinList = await fetchLegitimateCoinsFromAPI();
+
+    if (coinList && coinList.length > 0) {
+      // Save to Firebase
+      await saveLegitimateCoinsToFirebase(coinList);
+      return coinList;
+    }
+
+    return [];
+  } catch (error) {
+    logger.error("Error getting legitimate coins:", error);
+    return [];
+  }
+}
+
+// Fetch top 500 legitimate cryptocurrencies from CoinMarketCap API via background script
+async function fetchLegitimateCoinsFromAPI() {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage(
+      { action: "fetchCoins" },
+      (response) => {
+        if (chrome.runtime.lastError) {
+          logger.error("Error sending message to background script:", chrome.runtime.lastError);
+          resolve([]);
+          return;
+        }
+
+        if (response && response.success) {
+          resolve(response.coinList || []);
+        } else {
+          logger.error("Failed to fetch coins from background script:", response?.error);
+          resolve([]);
+        }
+      }
+    );
+  });
+}
+
+// Save legitimate coins list to Firebase
+async function saveLegitimateCoinsToFirebase(coinList) {
+  if (!coinList || coinList.length === 0 || !FIREBASE_CONFIG.projectId) {
+    return false;
+  }
+
+  try {
+    const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/legitimate_coins/list`;
+
+    const document = {
+      fields: {
+        coin_list: {
+          stringValue: JSON.stringify(coinList),
+        },
+        updated_at: { timestampValue: new Date().toISOString() },
+        count: { integerValue: coinList.length.toString() },
+      },
+    };
+
+    const response = await fetch(url, {
+      method: "PATCH", // Use PATCH for upsert
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(document),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      logger.error(
+        `Failed to save coin list to Firebase: ${response.status} ${response.statusText}`,
+        errorText
+      );
+      return false;
+    }
+
+    logger.success(
+      `Saved ${coinList.length} legitimate coins to Firebase`
+    );
+    return true;
+  } catch (error) {
+    logger.error("Error saving coin list to Firebase:", error);
     return false;
   }
 }

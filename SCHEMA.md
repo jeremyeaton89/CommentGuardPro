@@ -52,6 +52,7 @@ interface CommentWithAnalysis {
   comment: string;    // Full comment text
   rating: number;     // Number of likes/upvotes (0 if none)
   replyCount: number; // Number of replies (0 if none)
+  keywords?: string[]; // Array of spam keywords/phrases extracted from comment (only for spam comments)
   analysis: {
     spam: string;     // "YES" | "NO"
     confidence: string; // "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10"
@@ -69,7 +70,7 @@ interface CommentWithAnalysis {
       "stringValue": "dQw4w9WgXcQ"
     },
     "analysis_data": {
-      "stringValue": "{\"comments\":[{\"username\":\"JohnDoe\",\"comment\":\"Great video!\",\"rating\":42,\"replyCount\":3,\"analysis\":{\"spam\":\"NO\",\"confidence\":\"2\"}},{\"username\":\"SpamBot123\",\"comment\":\"Check out this crypto coin!\",\"rating\":0,\"replyCount\":0,\"analysis\":{\"spam\":\"YES\",\"confidence\":\"8\"}}],\"timestamp\":1705320000000}"
+      "stringValue": "{\"comments\":[{\"username\":\"JohnDoe\",\"comment\":\"Great video!\",\"rating\":42,\"replyCount\":3,\"analysis\":{\"spam\":\"NO\",\"confidence\":\"2\"}},{\"username\":\"SpamBot123\",\"comment\":\"Check out GROK1234! It will go 100x!\",\"rating\":0,\"replyCount\":0,\"keywords\":[\"grok1234\",\"100x\",\"check out\"],\"analysis\":{\"spam\":\"YES\",\"confidence\":\"8\"}}],\"timestamp\":1705320000000}"
     },
     "comments_count": {
       "integerValue": "2"
@@ -97,9 +98,10 @@ interface CommentWithAnalysis {
     },
     {
       "username": "SpamBot123",
-      "comment": "Check out this crypto coin!",
+      "comment": "Check out GROK1234! It will go 100x!",
       "rating": 0,
       "replyCount": 0,
+      "keywords": ["grok1234", "100x", "check out"],
       "analysis": {
         "spam": "YES",
         "confidence": "8"
@@ -134,6 +136,7 @@ interface CommentWithAnalysis {
 | `comment` | string | Full comment text | Yes |
 | `rating` | number | Number of likes/upvotes (0 if none) | Yes |
 | `replyCount` | number | Number of replies (0 if none) | Yes |
+| `keywords` | array | Array of spam keywords/phrases (only present for spam comments) | No |
 | `analysis.spam` | string | "YES" or "NO" | Yes |
 | `analysis.confidence` | string | Confidence level "1" through "10" | Yes |
 
@@ -211,7 +214,7 @@ interface CommentWithAnalysis {
 ## Related Files
 
 - `src/lib/store.js` - Implementation of store functions
-- `src/scripts/ai_start.js` - Usage of store functions
+- `src/scripts/start.js` - Usage of store functions
 - `FIREBASE_SETUP.md` - Firebase setup instructions
 
 

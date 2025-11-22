@@ -2,7 +2,7 @@
 // This is the single file that loads the entire project
 
 // Export content script functions
-export * from "./scripts/ai_start.js";
+export * from "./scripts/start.js";
 
 // Export background script functions
 export * from "./scripts/background.js";

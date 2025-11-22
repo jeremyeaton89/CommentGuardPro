@@ -1,5 +1,9 @@
 import { generateText } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
+import logger from "../lib/logger.js";
+
+// CoinMarketCap API key (hardcoded for now)
+const COINMARKETCAP_API_KEY = "6a648dba0c2642dcb67d682cc0e664f6";
 
 export async function handleGenerateText(prompt, apiKey) {
   try {
@@ -35,8 +39,54 @@ export async function handleGenerateText(prompt, apiKey) {
       },
     };
   } catch (error) {
-    console.error("Error in handleGenerateText:", error);
+    logger.error("Error in handleGenerateText:", error);
     throw error;
+  }
+}
+
+// Fetch top 500 legitimate cryptocurrencies from CoinMarketCap API
+export async function fetchLegitimateCoinsFromAPI() {
+  try {
+    logger.cost("💰 Fetching legitimate coins from CoinMarketCap API (costs API credits)");
+
+    const url = `https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?limit=500&sort=market_cap&sort_dir=desc`;
+
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        "X-CMC_PRO_API_KEY": COINMARKETCAP_API_KEY,
+        "Accept": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      logger.error(
+        `Failed to fetch coins from CoinMarketCap: ${response.status} ${response.statusText}`,
+        errorText
+      );
+      return [];
+    }
+
+    const data = await response.json();
+    if (data && data.data && Array.isArray(data.data)) {
+      // Extract coin symbols and names
+      const coinList = data.data.map((coin) => ({
+        symbol: coin.symbol.toUpperCase(),
+        name: coin.name.toUpperCase(),
+        slug: coin.slug.toLowerCase(),
+      }));
+
+      logger.success(
+        `Fetched ${coinList.length} legitimate coins from CoinMarketCap`
+      );
+      return coinList;
+    }
+
+    return [];
+  } catch (error) {
+    logger.error("Error fetching coins from CoinMarketCap:", error);
+    return [];
   }
 }
 
@@ -53,8 +103,22 @@ export function setupBackgroundListener() {
           });
         })
         .catch((error) => {
-          console.error("Background script error:", error);
+          logger.error("Background script error:", error);
           sendResponse({ success: false, error: error.message });
+        });
+      // Return true to indicate we will send a response asynchronously
+      return true;
+    } else if (request.action === "fetchCoins") {
+      fetchLegitimateCoinsFromAPI()
+        .then((coinList) => {
+          sendResponse({
+            success: true,
+            coinList: coinList,
+          });
+        })
+        .catch((error) => {
+          logger.error("Background script error fetching coins:", error);
+          sendResponse({ success: false, error: error.message, coinList: [] });
         });
       // Return true to indicate we will send a response asynchronously
       return true;

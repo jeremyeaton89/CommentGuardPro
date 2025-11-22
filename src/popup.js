@@ -1,4 +1,6 @@
 // Load existing settings when popup opens
+import logger from "./lib/logger.js";
+
 document.addEventListener("DOMContentLoaded", async () => {
   try {
     const result = await chrome.storage.local.get([
@@ -24,7 +26,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.getElementById("spamActionDelete").checked = true;
     }
   } catch (error) {
-    console.error("Error loading settings:", error);
+    logger.error("Error loading settings:", error);
   }
 });
 
@@ -62,7 +64,7 @@ document.getElementById("enabledToggle").addEventListener("click", async () => {
       }
     });
   } catch (error) {
-    console.error("Error toggling extension:", error);
+    logger.error("Error toggling extension:", error);
   }
 });
 
@@ -82,7 +84,7 @@ document.querySelectorAll('input[name="spamAction"]').forEach((radio) => {
         }
       });
     } catch (error) {
-      console.error("Error saving spam action:", error);
+      logger.error("Error saving spam action:", error);
     }
   });
 });
@@ -126,7 +128,7 @@ document.getElementById("apiKeyForm").addEventListener("submit", async (e) => {
       statusDiv.textContent = "";
     }, 3000);
   } catch (error) {
-    console.error("Error saving API key:", error);
+    logger.error("Error saving API key:", error);
     statusDiv.className = "status error";
     statusDiv.textContent = "Error saving API key. Please try again.";
   }

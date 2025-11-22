@@ -52,8 +52,9 @@ If you're getting permission errors, you need to set up security rules:
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow read/write access to video_analyses collection
-    match /video_analyses/{videoId} {
+    // Allow public read/write for all collections (for testing/development)
+    // This covers video_analyses, keywords, and any future collections
+    match /{document=**} {
       allow read, write: if true;  // ⚠️ Allows anyone to read/write (for testing)
     }
   }
@@ -67,7 +68,7 @@ service cloud.firestore {
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /video_analyses/{videoId} {
+    match /{document=**} {
       // Only allow reads (writes should be authenticated or restricted)
       allow read: if true;
       allow write: if request.auth != null;  // Requires authentication

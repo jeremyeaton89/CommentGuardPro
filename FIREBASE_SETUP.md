@@ -47,8 +47,9 @@ Go to **Firestore Database** → **Rules** and update:
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow public read/write for video_analyses (shared cache)
-    match /video_analyses/{videoId} {
+    // Allow public read/write for all collections (for testing/development)
+    // This covers video_analyses, keywords, and any future collections
+    match /{document=**} {
       allow read, write: if true;
     }
   }
