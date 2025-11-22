@@ -39,7 +39,7 @@ export async function handleGenerateText(prompt, apiKey) {
       },
     };
   } catch (error) {
-    logger.error("Error in handleGenerateText:", error);
+    logger.error("Error in handleGenerateText:", error, "ai_sdk");
     throw error;
   }
 }
@@ -48,7 +48,8 @@ export async function handleGenerateText(prompt, apiKey) {
 export async function fetchLegitimateCoinsFromAPI() {
   try {
     logger.cost(
-      "💰 Fetching legitimate coins from CoinMarketCap API (costs API credits)"
+      "💰 Fetching legitimate coins from CoinMarketCap API (costs API credits)",
+      "coinmarketcap"
     );
 
     const url = `https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?limit=500&sort=market_cap&sort_dir=desc`;
@@ -65,7 +66,8 @@ export async function fetchLegitimateCoinsFromAPI() {
       const errorText = await response.text();
       logger.error(
         `Failed to fetch coins from CoinMarketCap: ${response.status} ${response.statusText}`,
-        errorText
+        errorText,
+        "coinmarketcap"
       );
       return [];
     }
@@ -76,7 +78,8 @@ export async function fetchLegitimateCoinsFromAPI() {
     if (!data || !data.data) {
       logger.error(
         "CoinMarketCap API response missing data field:",
-        JSON.stringify(data)
+        JSON.stringify(data),
+        "coinmarketcap"
       );
       return [];
     }
@@ -84,13 +87,18 @@ export async function fetchLegitimateCoinsFromAPI() {
     if (!Array.isArray(data.data)) {
       logger.error(
         "CoinMarketCap API data field is not an array:",
-        typeof data.data
+        typeof data.data,
+        "coinmarketcap"
       );
       return [];
     }
 
     if (data.data.length === 0) {
-      logger.error("CoinMarketCap API returned empty data array");
+      logger.error(
+        "CoinMarketCap API returned empty data array",
+        null,
+        "coinmarketcap"
+      );
       return [];
     }
 
@@ -102,11 +110,16 @@ export async function fetchLegitimateCoinsFromAPI() {
     }));
 
     logger.success(
-      `Fetched ${coinList.length} legitimate coins from CoinMarketCap`
+      `Fetched ${coinList.length} legitimate coins from CoinMarketCap`,
+      "coinmarketcap"
     );
     return coinList;
   } catch (error) {
-    logger.error("Error fetching coins from CoinMarketCap:", error);
+    logger.error(
+      "Error fetching coins from CoinMarketCap:",
+      error,
+      "coinmarketcap"
+    );
     return [];
   }
 }
@@ -124,30 +137,39 @@ export function setupBackgroundListener() {
           });
         })
         .catch((error) => {
-          logger.error("Background script error:", error);
+          logger.error("Background script error:", error, "ai_sdk");
           sendResponse({ success: false, error: error.message });
         });
       // Return true to indicate we will send a response asynchronously
       return true;
     } else if (request.action === "fetchCoins") {
-      logger.info("Background script received fetchCoins request");
+      logger.info(
+        "Background script received fetchCoins request",
+        "coinmarketcap"
+      );
       fetchLegitimateCoinsFromAPI()
         .then((coinList) => {
           logger.info(
             `Background script fetchCoins result: ${
               coinList?.length || 0
-            } coins`
+            } coins`,
+            "coinmarketcap"
           );
           if (coinList && coinList.length > 0) {
             logger.success(
-              `Sending ${coinList.length} coins back to content script`
+              `Sending ${coinList.length} coins back to content script`,
+              "coinmarketcap"
             );
             sendResponse({
               success: true,
               coinList: coinList,
             });
           } else {
-            logger.error("CoinMarketCap API returned empty coin list");
+            logger.error(
+              "CoinMarketCap API returned empty coin list",
+              null,
+              "coinmarketcap"
+            );
             sendResponse({
               success: false,
               error: "CoinMarketCap API returned empty result",
@@ -156,7 +178,11 @@ export function setupBackgroundListener() {
           }
         })
         .catch((error) => {
-          logger.error("Background script error fetching coins:", error);
+          logger.error(
+            "Background script error fetching coins:",
+            error,
+            "coinmarketcap"
+          );
           sendResponse({
             success: false,
             error: error.message || "Unknown error fetching coins",

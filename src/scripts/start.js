@@ -369,7 +369,8 @@ async function analyzeComments(allComments) {
       // Estimate prompt tokens (rough estimate: ~4 characters per token)
       const estimatedPromptTokens = Math.ceil(prompt.length / 4);
       logger.cost(
-        `💰 Calling AI for ${commentsToAnalyze.length} comments (cost: ${estimatedPromptTokens} prompt tokens)`
+        `💰 Calling AI for ${commentsToAnalyze.length} comments (cost: ${estimatedPromptTokens} prompt tokens)`,
+        "ai_sdk"
       );
 
       chrome.runtime.sendMessage(
@@ -406,10 +407,11 @@ async function analyzeComments(allComments) {
               const { promptTokens, completionTokens, totalTokens } =
                 response.usage;
               logger.cost(
-                `💰 Token usage: ${totalTokens} total (${promptTokens} prompt + ${completionTokens} completion)`
+                `💰 Token usage: ${totalTokens} total (${promptTokens} prompt + ${completionTokens} completion)`,
+                "ai_sdk"
               );
             }
-            logger.log("AI spam analysis:", response.text);
+            logger.log(`AI spam analysis: ${response.text}`, "ai_sdk");
 
             // Parse rows with original comments for username matching
             const parsedRows = parseTableRows(response.text, commentsToAnalyze);

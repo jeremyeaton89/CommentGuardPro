@@ -10,45 +10,54 @@ const LOG_STYLES = {
   debug: "color: #6c757d; font-weight: normal;", // Gray for debug
 };
 
+// Helper function to format message with service prefix
+function formatMessage(service, message) {
+  if (service) {
+    return `[${service}] ${message}`;
+  }
+  return message;
+}
+
 // Log a cost-related message (API calls, etc.) - red styled
-export function logCost(message) {
-  console.log(`%c${message}`, LOG_STYLES.cost);
+export function logCost(message, service = null) {
+  console.log(`%c${formatMessage(service, message)}`, LOG_STYLES.cost);
 }
 
 // Log a success message - green styled
-export function logSuccess(message) {
-  console.log(`%c${message}`, LOG_STYLES.success);
+export function logSuccess(message, service = null) {
+  console.log(`%c${formatMessage(service, message)}`, LOG_STYLES.success);
 }
 
 // Log an info message - blue styled
-export function logInfo(message) {
-  console.log(`%c${message}`, LOG_STYLES.info);
+export function logInfo(message, service = null) {
+  console.log(`%c${formatMessage(service, message)}`, LOG_STYLES.info);
 }
 
 // Log a warning message - yellow styled
-export function logWarn(message) {
-  console.warn(`%c${message}`, LOG_STYLES.warn);
+export function logWarn(message, service = null) {
+  console.warn(`%c${formatMessage(service, message)}`, LOG_STYLES.warn);
 }
 
 // Log an error message - red styled
-export function logError(message, error = null) {
+export function logError(message, error = null, service = null) {
+  const formattedMessage = formatMessage(service, message);
   if (error) {
-    console.error(`%c${message}`, LOG_STYLES.error, error);
+    console.error(`%c${formattedMessage}`, LOG_STYLES.error, error);
   } else {
-    console.error(`%c${message}`, LOG_STYLES.error);
+    console.error(`%c${formattedMessage}`, LOG_STYLES.error);
   }
 }
 
 // Log a debug message - gray styled
-export function logDebug(message) {
+export function logDebug(message, service = null) {
   if (process.env.NODE_ENV === "development") {
-    console.log(`%c${message}`, LOG_STYLES.debug);
+    console.log(`%c${formatMessage(service, message)}`, LOG_STYLES.debug);
   }
 }
 
 // Log a regular message (no special styling) - for tables, raw data, etc.
-export function log(message) {
-  console.log(message);
+export function log(message, service = null) {
+  console.log(formatMessage(service, message));
 }
 
 // Log a section header

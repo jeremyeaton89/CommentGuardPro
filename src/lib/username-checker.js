@@ -109,6 +109,10 @@ export async function saveSpamUsername(username) {
 
     if (usernameExists) {
       // Username already exists, no need to update
+      logger.debug(
+        `Username already exists: "${normalizedUsername}"`,
+        "firebase"
+      );
       return true;
     }
 
@@ -135,7 +139,8 @@ export async function saveSpamUsername(username) {
       const errorText = await response.text();
       logger.error(
         `Failed to save spam username to Firebase: ${response.status} ${response.statusText}`,
-        errorText
+        errorText,
+        "firebase"
       );
       return false;
     }
@@ -147,6 +152,7 @@ export async function saveSpamUsername(username) {
     spamUsernamesCache.add(normalizedUsername);
     spamUsernamesCacheTimestamp = Date.now();
 
+    logger.info(`Saved spam username: "${normalizedUsername}"`, "firebase");
     return true;
   } catch (error) {
     logger.error("Error saving spam username:", error);

@@ -61,7 +61,8 @@ export async function getCachedAnalysis(videoId) {
       const errorText = await response.text();
       logger.error(
         `Failed to fetch cached analysis from Firebase: ${response.status} ${response.statusText}`,
-        errorText
+        errorText,
+        "firebase"
       );
       return null;
     }
@@ -77,17 +78,17 @@ export async function getCachedAnalysis(videoId) {
       const maxAge = 7 * 24 * 60 * 60 * 1000; // 7 days
 
       if (cacheAge < maxAge) {
-        logger.info(`Using cached analysis for video ${videoId}`);
+        logger.info(`Using cached analysis for video ${videoId}`, "firebase");
         return analysisData;
       } else {
-        logger.info(`Cache expired for video ${videoId}`);
+        logger.info(`Cache expired for video ${videoId}`, "firebase");
         return null;
       }
     }
 
     return null;
   } catch (error) {
-    logger.error("Error fetching cached analysis:", error);
+    logger.error("Error fetching cached analysis:", error, "firebase");
     return null;
   }
 }
@@ -124,6 +125,20 @@ export async function saveAnalysis(videoId, newAnalysisData) {
     // Calculate total comments count after merging
     const commentsCount = mergedComments.length;
 
+    // Count spam vs non-spam comments
+    let spamCount = 0;
+    let nonSpamCount = 0;
+    mergedComments.forEach((comment) => {
+      if (comment.analysis && comment.analysis.spam) {
+        const isSpam = comment.analysis.spam.trim().toUpperCase() === "YES";
+        if (isSpam) {
+          spamCount++;
+        } else {
+          nonSpamCount++;
+        }
+      }
+    });
+
     // Use Firebase REST API to save
     const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/video_analyses/${videoId}`;
 
@@ -153,19 +168,23 @@ export async function saveAnalysis(videoId, newAnalysisData) {
       const errorText = await response.text();
       logger.error(
         `Failed to save analysis to Firebase: ${response.status} ${response.statusText}`,
-        errorText
+        errorText,
+        "firebase"
       );
       return false;
     }
 
-    const responseData = await response.json();
     logger.success(
-      `Successfully saved analysis to Firebase for video ${videoId} (${commentsCount} total comments)`
+      `Successfully saved analysis to Firebase for video ${videoId} (${commentsCount} total comments)`,
+      "firebase"
     );
-    logger.log("Firebase response:", responseData);
+    logger.info(
+      `Saved video_analyses: ${videoId} (${commentsCount} comments: ${spamCount} spam, ${nonSpamCount} not spam)`,
+      "firebase"
+    );
     return true;
   } catch (error) {
-    logger.error("Error saving analysis:", error);
+    logger.error("Error saving analysis:", error, "firebase");
     return false;
   }
 }
@@ -205,6 +224,10 @@ export async function saveKeyword(phrase) {
 
       if (checkResponse.ok) {
         // Keyword already exists, no need to save again
+        logger.debug(
+          `Keyword already exists: "${normalizedPhrase}"`,
+          "firebase"
+        );
         return true;
       }
     } catch (err) {
@@ -235,14 +258,16 @@ export async function saveKeyword(phrase) {
       const errorText = await response.text();
       logger.error(
         `Failed to save keyword to Firebase: ${response.status} ${response.statusText}`,
-        errorText
+        errorText,
+        "firebase"
       );
       return false;
     }
 
+    logger.info(`Saved keyword: "${normalizedPhrase}"`, "firebase");
     return true;
   } catch (error) {
-    logger.error("Error saving keyword:", error);
+    logger.error("Error saving keyword:", error, "firebase");
     return false;
   }
 }
@@ -300,36 +325,48 @@ export async function getLegitimateCoins() {
           logger.success(
             `Using cached legitimate coins list (${
               coinList.length
-            } coins, ${Math.round(age / 1000 / 60)} minutes old)`
+            } coins, ${Math.round(age / 1000 / 60)} minutes old)`,
+            "firebase"
           );
           return coinList;
         } else {
           logger.info(
             `Cached coin list expired (${Math.round(
               age / 1000 / 60 / 60
-            )} hours old), fetching new list...`
+            )} hours old), fetching new list...`,
+            "firebase"
           );
         }
       }
     } else if (response.status === 404) {
-      logger.info("No cached coin list found, fetching from CoinMarketCap...");
+      logger.info(
+        "No cached coin list found, fetching from CoinMarketCap...",
+        "firebase"
+      );
     }
 
     // Fetch new list from CoinMarketCap via background script (to avoid CORS)
-    logger.info("Attempting to fetch coins from CoinMarketCap...");
+    logger.info(
+      "Attempting to fetch coins from CoinMarketCap...",
+      "coinmarketcap"
+    );
     const coinList = await fetchLegitimateCoinsFromAPI();
-    logger.info(`Received ${coinList?.length || 0} coins from fetch`);
+    logger.info(
+      `Received ${coinList?.length || 0} coins from fetch`,
+      "coinmarketcap"
+    );
 
     if (coinList && coinList.length > 0) {
       // Save to Firebase
-      logger.info("Saving coins to Firebase...");
+      logger.info("Saving coins to Firebase...", "firebase");
       const saveResult = await saveLegitimateCoinsToFirebase(coinList);
       if (saveResult) {
         logger.success(
-          `Successfully saved and cached ${coinList.length} coins in Firebase`
+          `Successfully saved and cached ${coinList.length} coins in Firebase`,
+          "firebase"
         );
       } else {
-        logger.error("Failed to save coins to Firebase");
+        logger.error("Failed to save coins to Firebase", null, "firebase");
       }
       return coinList;
     } else {
