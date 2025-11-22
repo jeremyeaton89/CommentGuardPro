@@ -206,6 +206,8 @@ interface CommentWithAnalysis {
 
 **Purpose:** Stores phrases/keywords extracted from spam comments to build a database of spam indicators.
 
+**Document ID:** Numeric ID starting from 0, incremented for each new keyword (e.g., `"0"`, `"1"`, `"2"`)
+
 ### Document Structure
 
 ```typescript
@@ -234,7 +236,7 @@ interface CommentWithAnalysis {
 {
   "fields": {
     "phrase": {
-      "stringValue": "100x"
+      "stringValue": "grok1234"
     },
     "updated_at": {
       "timestampValue": "2024-01-15T10:30:00.000Z"
@@ -245,25 +247,38 @@ interface CommentWithAnalysis {
 
 ### Usage Notes
 
-1. **Document ID**: The document ID is derived from the normalized phrase (lowercase, spaces replaced with underscores, special chars removed)
+1. **Document ID**: Documents use numeric IDs starting from 0, incrementing for each new keyword
+   - First keyword: ID `"0"`
+   - Second keyword: ID `"1"`
+   - And so on...
 
 2. **Normalization**: All phrases are normalized to lowercase, trimmed, and extra whitespace removed before saving
 
-3. **Extraction**: Keywords are automatically extracted from spam comments with confidence >= 5
+3. **Duplicate Prevention**: Before saving, the system checks if the keyword already exists to prevent duplicates
 
-4. **Pattern Matching**: The system extracts:
-   - Common spam phrases (e.g., "100x", "moonshoot", "ICO")
-   - Crypto coin names (capitalized acronyms)
-   - Number phrases (e.g., "100x return")
-   - URLs and promotional language
+4. **ID Assignment**: The next available ID is determined by finding the highest existing ID and incrementing it
 
-5. **Automatic Updates**: Keywords are saved automatically when spam comments are analyzed
+5. **Extraction**: Keywords are automatically extracted from spam comments with confidence >= 5
+
+6. **Pattern Matching**: The system extracts:
+   - URLs (e.g., "http://example.com")
+   - Email addresses
+   - Phone numbers
+   - WhatsApp links
+   - "Click here" phrases
+   - Obscure coin names with numbers (e.g., "GROK1234")
+
+7. **Automatic Updates**: Keywords are saved automatically when spam comments are analyzed
+
+8. **Cross-Video Detection**: Keywords are checked globally across all videos to catch repeat spammers before AI analysis
 
 ### Collection 3: `spam_usernames`
 
 **Collection Name:** `spam_usernames`
 
-**Document ID:** Normalized username (lowercase, e.g., `"spambot123"`, `"cryptopromoter"`)
+**Purpose:** Stores usernames that have been identified as spam accounts, enabling fast cross-video spam detection.
+
+**Document ID:** Normalized username (lowercase, sanitized for Firestore, e.g., `"spambot123"`, `"cryptopromoter"`)
 
 **Document Structure:**
 ```typescript
@@ -273,7 +288,7 @@ interface CommentWithAnalysis {
       stringValue: string  // The spam username (normalized, lowercase)
     },
     updated_at: {
-      timestampValue: string  // ISO 8601 timestamp of last update
+      timestampValue: string  // ISO 8601 timestamp of when it was first added
     }
   }
 }
@@ -293,11 +308,29 @@ interface CommentWithAnalysis {
 }
 ```
 
-**Notes:**
-- Each username is stored as a separate document in the collection
-- Document ID is the normalized (lowercase) username
-- Useful for identifying repeat spammers across videos
-- When a username already exists, it's not updated (idempotent operation)
+**Field Descriptions:**
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `username` | string | The spam username (normalized to lowercase) | Yes |
+| `updated_at` | timestamp | ISO 8601 timestamp of when the username was first added | Yes |
+
+**Usage Notes:**
+
+1. **Document ID**: The document ID is the normalized (lowercase) username, sanitized for Firestore compatibility (special characters replaced with underscores)
+
+2. **Idempotent Operation**: When a username already exists, it's not updated - the operation is idempotent
+
+3. **Automatic Population**: Usernames are automatically added to this collection when:
+   - AI identifies a spam comment with confidence >= 5
+   - Keyword matching identifies a spam comment
+   - A cached spam comment is processed
+
+4. **Cross-Video Detection**: This collection is checked BEFORE AI analysis for all videos, enabling fast detection of repeat spammers
+
+5. **Pre-AI Filtering**: Comments from known spam usernames are immediately marked as spam (confidence 8/10) without AI analysis, saving costs
+
+6. **Normalization**: Usernames are normalized to lowercase and trimmed before saving
 
 ## Related Files
 

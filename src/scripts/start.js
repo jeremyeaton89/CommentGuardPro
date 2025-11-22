@@ -232,6 +232,22 @@ async function analyzeComments(allComments) {
             err
           );
         });
+
+        // Save keywords from keyword-matched comments to the global keywords collection
+        keywordMatches.forEach((row) => {
+          if (row.keywords && row.keywords.length > 0) {
+            row.keywords.forEach((phrase) => {
+              saveKeyword(phrase).catch((err) => {
+                // Silently fail keyword saving to not spam console
+              });
+            });
+          }
+
+          // Also save the username to the spam usernames list
+          saveSpamUsername(row.username).catch((err) => {
+            // Silently fail username saving to not spam console
+          });
+        });
       }
 
       commentsToAnalyze = remainingComments;
