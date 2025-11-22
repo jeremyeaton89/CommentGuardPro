@@ -20,10 +20,14 @@ import {
   saveAnalysis,
   saveKeyword,
   shouldUseCache,
+  getLegitimateCoins,
 } from "../lib/store.js";
 
 // Import modules
-import { extractComments, commentToElementMap } from "../lib/comment-extractor.js";
+import {
+  extractComments,
+  commentToElementMap,
+} from "../lib/comment-extractor.js";
 import { extractKeywordsFromComment } from "../lib/keyword-extractor.js";
 import { processCachedAnalysis } from "../lib/cache-processor.js";
 import {
@@ -31,10 +35,7 @@ import {
   parseTableRows,
   addKeywordsToRows,
 } from "../lib/ai-analyzer.js";
-import {
-  renderCompleteTable,
-  renderSpamTable,
-} from "../lib/table-renderer.js";
+import { renderCompleteTable, renderSpamTable } from "../lib/table-renderer.js";
 import { removeSpamCommentsFromDOM } from "../lib/dom-manipulator.js";
 import { createCommentMonitor } from "../lib/comment-monitor.js";
 
@@ -463,6 +464,20 @@ async function main() {
 
     // Trim whitespace
     apiKey = apiKey.trim();
+
+    // Fetch/cache legitimate coins list early (in background, don't block)
+    logger.info("Pre-loading legitimate coins list...");
+    getLegitimateCoins()
+      .then((coins) => {
+        if (coins && coins.length > 0) {
+          logger.success(`Pre-loaded ${coins.length} legitimate coins`);
+        } else {
+          logger.warn("No coins were pre-loaded, will fetch when needed");
+        }
+      })
+      .catch((error) => {
+        logger.error("Error pre-loading coins:", error);
+      });
 
     // Create comment monitor
     commentMonitor = createCommentMonitor(checkAndAnalyzeComments);

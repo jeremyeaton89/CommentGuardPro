@@ -12,6 +12,9 @@
     "storage",
     "tabs"
   ],
+  "host_permissions": [
+    "https://pro-api.coinmarketcap.com/*"
+  ],
   "background": {
     "service_worker": "scripts/background.bundle.js"
   },

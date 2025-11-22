@@ -179,7 +179,7 @@ export async function saveKeyword(phrase) {
   try {
     // Normalize phrase: lowercase, trim, remove extra whitespace
     const normalizedPhrase = phrase.trim().toLowerCase().replace(/\s+/g, " ");
-    
+
     if (normalizedPhrase.length < 2) {
       return false; // Skip very short phrases
     }
@@ -244,9 +244,7 @@ export async function getLegitimateCoins() {
     if (response.ok) {
       const data = await response.json();
       if (data && data.fields) {
-        const coinList = JSON.parse(
-          data.fields.coin_list.stringValue
-        );
+        const coinList = JSON.parse(data.fields.coin_list.stringValue);
         const updatedAt = new Date(data.fields.updated_at.timestampValue);
         const age = Date.now() - updatedAt.getTime();
         const maxAge = 24 * 60 * 60 * 1000; // 24 hours
@@ -254,12 +252,16 @@ export async function getLegitimateCoins() {
         // If cache is fresh (less than 24 hours), use it
         if (age < maxAge) {
           logger.success(
-            `Using cached legitimate coins list (${coinList.length} coins, ${Math.round(age / 1000 / 60)} minutes old)`
+            `Using cached legitimate coins list (${
+              coinList.length
+            } coins, ${Math.round(age / 1000 / 60)} minutes old)`
           );
           return coinList;
         } else {
           logger.info(
-            `Cached coin list expired (${Math.round(age / 1000 / 60 / 60)} hours old), fetching new list...`
+            `Cached coin list expired (${Math.round(
+              age / 1000 / 60 / 60
+            )} hours old), fetching new list...`
           );
         }
       }
@@ -268,12 +270,26 @@ export async function getLegitimateCoins() {
     }
 
     // Fetch new list from CoinMarketCap via background script (to avoid CORS)
+    logger.info("Attempting to fetch coins from CoinMarketCap...");
     const coinList = await fetchLegitimateCoinsFromAPI();
+    logger.info(`Received ${coinList?.length || 0} coins from fetch`);
 
     if (coinList && coinList.length > 0) {
       // Save to Firebase
-      await saveLegitimateCoinsToFirebase(coinList);
+      logger.info("Saving coins to Firebase...");
+      const saveResult = await saveLegitimateCoinsToFirebase(coinList);
+      if (saveResult) {
+        logger.success(
+          `Successfully saved and cached ${coinList.length} coins in Firebase`
+        );
+      } else {
+        logger.error("Failed to save coins to Firebase");
+      }
       return coinList;
+    } else {
+      logger.warn(
+        "No coins received from CoinMarketCap API, cannot save to Firebase"
+      );
     }
 
     return [];
@@ -286,23 +302,39 @@ export async function getLegitimateCoins() {
 // Fetch top 500 legitimate cryptocurrencies from CoinMarketCap API via background script
 async function fetchLegitimateCoinsFromAPI() {
   return new Promise((resolve) => {
-    chrome.runtime.sendMessage(
-      { action: "fetchCoins" },
-      (response) => {
-        if (chrome.runtime.lastError) {
-          logger.error("Error sending message to background script:", chrome.runtime.lastError);
-          resolve([]);
-          return;
-        }
+    logger.info("Sending message to background script to fetch coins...");
+    chrome.runtime.sendMessage({ action: "fetchCoins" }, (response) => {
+      if (chrome.runtime.lastError) {
+        logger.error(
+          "Error sending message to background script:",
+          chrome.runtime.lastError
+        );
+        resolve([]);
+        return;
+      }
 
-        if (response && response.success) {
+      if (response && response.success) {
+        const coinCount = response.coinList?.length || 0;
+        if (coinCount > 0) {
+          logger.success(`Received ${coinCount} coins from background script`);
           resolve(response.coinList || []);
         } else {
-          logger.error("Failed to fetch coins from background script:", response?.error);
+          logger.error(
+            "Background script returned success but no coins in response"
+          );
           resolve([]);
         }
+      } else {
+        const errorMsg = response?.error || "Unknown error";
+        logger.error(
+          `Failed to fetch coins from background script: ${errorMsg}`
+        );
+        if (response) {
+          logger.error("Full response from background script:", response);
+        }
+        resolve([]);
       }
-    );
+    });
   });
 }
 
@@ -342,9 +374,7 @@ async function saveLegitimateCoinsToFirebase(coinList) {
       return false;
     }
 
-    logger.success(
-      `Saved ${coinList.length} legitimate coins to Firebase`
-    );
+    logger.success(`Saved ${coinList.length} legitimate coins to Firebase`);
     return true;
   } catch (error) {
     logger.error("Error saving coin list to Firebase:", error);
