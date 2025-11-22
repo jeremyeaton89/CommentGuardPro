@@ -172,6 +172,62 @@ export async function saveAnalysis(videoId, newAnalysisData) {
   }
 }
 
+// Save a keyword/phrase to the keywords collection
+export async function saveKeyword(phrase) {
+  if (!phrase || !FIREBASE_CONFIG.projectId) {
+    return false;
+  }
+
+  try {
+    // Normalize phrase: lowercase, trim, remove extra whitespace
+    const normalizedPhrase = phrase.trim().toLowerCase().replace(/\s+/g, " ");
+    
+    if (normalizedPhrase.length < 2) {
+      return false; // Skip very short phrases
+    }
+
+    // Use phrase as document ID (normalized) - this will create or update
+    // Replace spaces and special chars with underscore for document ID
+    const docId = normalizedPhrase
+      .replace(/[^a-z0-9\s-]/g, "")
+      .replace(/\s+/g, "_")
+      .substring(0, 100); // Limit document ID length
+
+    const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/keywords/${docId}`;
+
+    const document = {
+      fields: {
+        phrase: { stringValue: normalizedPhrase },
+        updated_at: { timestampValue: new Date().toISOString() },
+      },
+    };
+
+    const response = await fetch(url, {
+      method: "PATCH", // Use PATCH for upsert
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(document),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error(
+        `Failed to save keyword to Firebase:`,
+        response.status,
+        response.statusText,
+        errorText
+      );
+      return false;
+    }
+
+    return true;
+  } catch (error) {
+    console.error("Error saving keyword:", error);
+    return false;
+  }
+}
+
 // Check if we should use cache (based on user preference or default)
 export async function shouldUseCache() {
   try {

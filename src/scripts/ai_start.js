@@ -16,6 +16,7 @@ import {
   extractVideoId,
   getCachedAnalysis,
   saveAnalysis,
+  saveKeyword,
   shouldUseCache,
 } from "../lib/store.js";
 
@@ -246,10 +247,27 @@ async function analyzeComments(allComments) {
     }
   }
 
-  // If all comments are cached, just apply spam filtering and return
+  // If all comments are cached, extract keywords from cached spam comments and apply filtering
   if (commentsToAnalyze.length === 0) {
     isAnalyzing = false;
     console.log("✅ All comments found in cache - no AI analysis needed!");
+
+    // Extract and save keywords from cached spam comments
+    if (cachedRows.length > 0) {
+      cachedRows.forEach((row) => {
+        const isSpam = row.spam.trim().toUpperCase() === "YES";
+        const confidence = parseInt(row.confidence.trim(), 10);
+
+        // Only save keywords from high-confidence spam comments
+        if (isSpam && !isNaN(confidence) && confidence >= 5) {
+          extractKeywordsFromComment(row.comment).forEach((phrase) => {
+            saveKeyword(phrase).catch((err) => {
+              // Silently fail keyword saving to not spam console
+            });
+          });
+        }
+      });
+    }
 
     // Apply spam filtering to all cached comments
     applySpamFiltering();
@@ -416,6 +434,21 @@ Use markdown table format. Number each row starting from 1.`;
             console.log(
               `✅ Analyzed ${commentsToAnalyze.length} new comments. Total analyzed: ${analyzedComments.size}`
             );
+
+            // Extract and save keywords from spam comments
+            parsedRows.forEach((row) => {
+              const isSpam = row.spam.trim().toUpperCase() === "YES";
+              const confidence = parseInt(row.confidence.trim(), 10);
+
+              // Only save keywords from high-confidence spam comments
+              if (isSpam && !isNaN(confidence) && confidence >= 5) {
+                extractKeywordsFromComment(row.comment).forEach((phrase) => {
+                  saveKeyword(phrase).catch((err) => {
+                    // Silently fail keyword saving to not spam console
+                  });
+                });
+              }
+            });
 
             // Save to cache
             if (cacheEnabled && currentVideoId && commentsToSave.length > 0) {
@@ -693,6 +726,67 @@ function renderCompleteTable() {
   });
 
   return table;
+}
+
+// Extract keywords/phrases from a spam comment
+function extractKeywordsFromComment(comment) {
+  const keywords = [];
+  const text = comment.toLowerCase().trim();
+
+  // Common spam phrases/patterns
+  const spamPatterns = [
+    /\b\d+x\b/g, // "100x", "50x", etc.
+    /\bmoonshoot\b/gi,
+    /\bico\b/gi,
+    /\binitial coin offering\b/gi,
+    /\bget in before\b/gi,
+    /\bwhales are buying\b/gi,
+    /\bpartnership with\b/gi,
+    /\bwill go\s+\d+/gi, // "will go 100x", "will go 10x"
+    /\bprice prediction\b/gi,
+    /\bcheck out\b/gi,
+    /\bclick here\b/gi,
+    /\bvisit\s+\w+\.\w+/gi, // URLs
+    /\bhttp[s]?:\/\/\S+/gi, // URLs
+  ];
+
+  // Extract matches
+  spamPatterns.forEach((pattern) => {
+    const matches = text.match(pattern);
+    if (matches) {
+      matches.forEach((match) => {
+        const keyword = match.trim();
+        if (keyword.length >= 2 && keyword.length <= 50) {
+          keywords.push(keyword);
+        }
+      });
+    }
+  });
+
+  // Extract potential crypto coin names (capitalized words or acronyms)
+  const cryptoMatches = text.match(/\b[A-Z]{2,10}\b/g);
+  if (cryptoMatches) {
+    cryptoMatches.forEach((match) => {
+      // Skip common words that are all caps
+      const commonWords = ["THE", "AND", "FOR", "ARE", "YOU", "BUT", "NOT"];
+      if (!commonWords.includes(match.toUpperCase()) && match.length >= 2) {
+        keywords.push(match.toLowerCase());
+      }
+    });
+  }
+
+  // Extract phrases with numbers (like "100x return")
+  const numberPhrases = text.match(/\d+\s*\w+/g);
+  if (numberPhrases) {
+    numberPhrases.forEach((phrase) => {
+      if (phrase.length >= 3 && phrase.length <= 30) {
+        keywords.push(phrase.trim());
+      }
+    });
+  }
+
+  // Remove duplicates and return
+  return [...new Set(keywords)];
 }
 
 // Extract spam comments with confidence >= 5

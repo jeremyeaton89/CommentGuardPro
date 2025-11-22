@@ -2,11 +2,19 @@
 
 This document defines the data schema for the Firebase Firestore store used to cache YouTube comment analysis results.
 
-## Firestore Collection
+## Firestore Collections
+
+### Collection 1: `video_analyses`
 
 **Collection Name:** `video_analyses`
 
 **Document ID:** YouTube video ID (e.g., `"dQw4w9WgXcQ"`)
+
+### Collection 2: `keywords`
+
+**Collection Name:** `keywords`
+
+**Document ID:** Normalized phrase (e.g., `"100x"`, `"moonshoot"`, `"check_out_crypto"`)
 
 ## Document Structure
 
@@ -140,6 +148,65 @@ interface CommentWithAnalysis {
 4. **Document ID**: The document ID is the YouTube video ID, making lookups very fast
 
 5. **Comments Count**: The `comments_count` field represents the total number of unique comments saved for the video after merging. It is automatically calculated and updated whenever comments are saved, ensuring it always reflects the current total count of comments in the `analysis_data.comments` array.
+
+## Keywords Collection
+
+**Collection Name:** `keywords`
+
+**Purpose:** Stores phrases/keywords extracted from spam comments to build a database of spam indicators.
+
+### Document Structure
+
+```typescript
+{
+  fields: {
+    phrase: {
+      stringValue: string  // Normalized phrase (lowercase, trimmed)
+    },
+    updated_at: {
+      timestampValue: string  // ISO 8601 timestamp of last update
+    }
+  }
+}
+```
+
+### Field Descriptions
+
+| Field | Type | Description | Required |
+|-------|------|-------------|----------|
+| `phrase` | string | Normalized phrase extracted from spam comments | Yes |
+| `updated_at` | timestamp | ISO 8601 timestamp of last update | Yes |
+
+### Example Document
+
+```json
+{
+  "fields": {
+    "phrase": {
+      "stringValue": "100x"
+    },
+    "updated_at": {
+      "timestampValue": "2024-01-15T10:30:00.000Z"
+    }
+  }
+}
+```
+
+### Usage Notes
+
+1. **Document ID**: The document ID is derived from the normalized phrase (lowercase, spaces replaced with underscores, special chars removed)
+
+2. **Normalization**: All phrases are normalized to lowercase, trimmed, and extra whitespace removed before saving
+
+3. **Extraction**: Keywords are automatically extracted from spam comments with confidence >= 5
+
+4. **Pattern Matching**: The system extracts:
+   - Common spam phrases (e.g., "100x", "moonshoot", "ICO")
+   - Crypto coin names (capitalized acronyms)
+   - Number phrases (e.g., "100x return")
+   - URLs and promotional language
+
+5. **Automatic Updates**: Keywords are saved automatically when spam comments are analyzed
 
 ## Related Files
 
