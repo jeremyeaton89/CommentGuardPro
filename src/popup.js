@@ -12,6 +12,27 @@ function updateToggleButton(isEnabled) {
   }
 }
 
+// Update token usage display
+async function updateTokenUsage() {
+  try {
+    const result = await chrome.storage.local.get([
+      "totalTokens",
+      "totalPromptTokens",
+      "totalCompletionTokens",
+    ]);
+    
+    const total = result.totalTokens || 0;
+    const prompt = result.totalPromptTokens || 0;
+    const completion = result.totalCompletionTokens || 0;
+    
+    document.getElementById("totalTokens").textContent = total.toLocaleString();
+    document.getElementById("promptTokens").textContent = prompt.toLocaleString();
+    document.getElementById("completionTokens").textContent = completion.toLocaleString();
+  } catch (error) {
+    console.error("Error loading token usage:", error);
+  }
+}
+
 // Load existing settings when popup opens
 document.addEventListener("DOMContentLoaded", async () => {
   try {
@@ -20,6 +41,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       "extensionEnabled",
       "spamAction",
     ]);
+    
+    // Load and display token usage
+    await updateTokenUsage();
 
     // Load API key
     if (result.openaiApiKey) {

@@ -162,6 +162,15 @@
     </div>
     <button type="submit">Save API Key</button>
   </form>
+
+  <div class="form-group" style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #ddd;">
+    <label>Token Usage</label>
+    <div id="tokenUsage" style="font-size: 13px; color: #666; margin-top: 5px;">
+      <div>Total: <span id="totalTokens">0</span></div>
+      <div style="margin-top: 3px;">Prompt: <span id="promptTokens">0</span> | Completion: <span id="completionTokens">0</span></div>
+    </div>
+  </div>
+
   <div id="status" class="status"></div>
   <script src="popup.js"></script>
 </body>

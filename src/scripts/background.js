@@ -23,10 +23,41 @@ export async function handleGenerateText(prompt, apiKey) {
     });
 
     // Extract token usage if available
+    // The AI SDK returns usage in result.usage
     const usage = result.usage || {};
+
+    // Log the actual usage structure for debugging
+    // The AI SDK should return: { promptTokens, completionTokens, totalTokens }
+    if (result.usage) {
+      logger.info(
+        `AI SDK usage object: ${JSON.stringify(result.usage)}`,
+        "ai_sdk"
+      );
+    }
+
+    // Extract token counts - check all possible property names
+    // The AI SDK uses camelCase: promptTokens, completionTokens, totalTokens
     const promptTokens = usage.promptTokens || 0;
     const completionTokens = usage.completionTokens || 0;
-    const totalTokens = usage.totalTokens || promptTokens + completionTokens;
+    const totalTokens = usage.totalTokens || 0;
+
+    // If we have totalTokens but no breakdown, log a warning
+    if (totalTokens > 0 && promptTokens === 0 && completionTokens === 0) {
+      logger.warn(
+        `AI SDK returned totalTokens (${totalTokens}) but no prompt/completion breakdown`,
+        "ai_sdk"
+      );
+    }
+
+    // Log usage for debugging
+    if (totalTokens > 0 || promptTokens > 0 || completionTokens > 0) {
+      logger.info(
+        `Token usage: ${totalTokens} total (${promptTokens} prompt + ${completionTokens} completion)`,
+        "ai_sdk"
+      );
+    } else {
+      logger.warn("No token usage data returned from AI SDK", "ai_sdk");
+    }
 
     return {
       text: result.text,
@@ -127,7 +158,45 @@ export function setupBackgroundListener() {
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "generateText") {
       handleGenerateText(request.prompt, request.apiKey)
-        .then((result) => {
+        .then(async (result) => {
+          // Track token usage in local storage
+          // result.usage comes from handleGenerateText which already extracts the values
+          if (result.usage) {
+            try {
+              const tokenData = await chrome.storage.local.get([
+                "totalTokens",
+                "totalPromptTokens",
+                "totalCompletionTokens",
+              ]);
+
+              // Use the values from result.usage (already extracted in handleGenerateText)
+              const usageTotal = result.usage.totalTokens || 0;
+              const usagePrompt = result.usage.promptTokens || 0;
+              const usageCompletion = result.usage.completionTokens || 0;
+
+              const currentTotal = (tokenData.totalTokens || 0) + usageTotal;
+              const currentPrompt =
+                (tokenData.totalPromptTokens || 0) + usagePrompt;
+              const currentCompletion =
+                (tokenData.totalCompletionTokens || 0) + usageCompletion;
+
+              await chrome.storage.local.set({
+                totalTokens: currentTotal,
+                totalPromptTokens: currentPrompt,
+                totalCompletionTokens: currentCompletion,
+              });
+
+              logger.info(
+                `Saved token usage: ${usageTotal} total (${usagePrompt} prompt + ${usageCompletion} completion). Cumulative: ${currentTotal} total`,
+                "ai_sdk"
+              );
+            } catch (error) {
+              logger.error("Error saving token usage:", error, "ai_sdk");
+            }
+          } else {
+            logger.warn("No usage data to save", "ai_sdk");
+          }
+
           sendResponse({
             success: true,
             text: result.text,

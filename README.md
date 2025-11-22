@@ -67,6 +67,7 @@ The extension uses a `config.js` file for API keys. This file is gitignored and 
 ## TODO
 
 - Handle multiple AI/models
+- pool AI resources among users
 
 ## License
 
