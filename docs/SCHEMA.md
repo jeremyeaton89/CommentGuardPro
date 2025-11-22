@@ -337,6 +337,6 @@ interface CommentWithAnalysis {
 - `src/lib/store.js` - Implementation of store functions
 - `src/lib/username-checker.js` - Username-based spam detection
 - `src/scripts/start.js` - Usage of store functions
-- `FIREBASE_SETUP.md` - Firebase setup instructions
+- `docs/FIREBASE_SETUP.md` - Firebase setup instructions
 
 
