@@ -272,9 +272,6 @@ interface CommentWithAnalysis {
     username: {
       stringValue: string  // The spam username (normalized, lowercase)
     },
-    count: {
-      integerValue: string  // Number of spam comments seen from this username
-    },
     updated_at: {
       timestampValue: string  // ISO 8601 timestamp of last update
     }
@@ -289,9 +286,6 @@ interface CommentWithAnalysis {
     "username": {
       "stringValue": "spambot123"
     },
-    "count": {
-      "integerValue": "5"
-    },
     "updated_at": {
       "timestampValue": "2024-01-15T10:30:00.000Z"
     }
@@ -302,8 +296,8 @@ interface CommentWithAnalysis {
 **Notes:**
 - Each username is stored as a separate document in the collection
 - Document ID is the normalized (lowercase) username
-- `count` tracks how many spam comments we've seen from this username
-- Useful for identifying repeat spammers
+- Useful for identifying repeat spammers across videos
+- When a username already exists, it's not updated (idempotent operation)
 
 ## Related Files
 

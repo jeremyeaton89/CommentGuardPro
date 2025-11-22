@@ -98,43 +98,24 @@ export async function saveSpamUsername(username) {
       .replace(/[^a-z0-9_-]/g, "_")
       .substring(0, 100); // Limit document ID length
 
-    // Check if username already exists to get current count
+    // Save username as individual document in Firebase
+    const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/spam_usernames/${docId}`;
+
+    // Check if username already exists
     const existingUsernames = await getSpamUsernames();
     const usernameExists = existingUsernames
       .map((u) => u.toLowerCase())
       .includes(normalizedUsername);
 
-    // Get current count if exists, otherwise start at 1
-    let currentCount = 1;
     if (usernameExists) {
-      // Fetch the existing document to get current count
-      const getUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/spam_usernames/${docId}`;
-      const getResponse = await fetch(getUrl, {
-        method: "GET",
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
-
-      if (getResponse.ok) {
-        const docData = await getResponse.json();
-        if (docData.fields && docData.fields.count) {
-          currentCount =
-            parseInt(docData.fields.count.integerValue || "1", 10) + 1;
-        }
-      }
+      // Username already exists, no need to update
+      return true;
     }
-
-    // Save username as individual document in Firebase
-    const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/spam_usernames/${docId}`;
 
     const document = {
       fields: {
         username: {
           stringValue: normalizedUsername,
-        },
-        count: {
-          integerValue: currentCount.toString(),
         },
         updated_at: {
           timestampValue: new Date().toISOString(),
@@ -216,4 +197,3 @@ export async function checkCommentsAgainstUsernames(comments) {
 
   return { usernameMatches, remainingComments };
 }
-

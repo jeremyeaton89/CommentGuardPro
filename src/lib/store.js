@@ -184,34 +184,90 @@ export async function saveKeyword(phrase) {
       return false; // Skip very short phrases
     }
 
-    // Use phrase as document ID (normalized) - this will create or update
-    // Replace spaces and special chars with underscore for document ID
+    // Also save individual keyword document (for future use/analytics)
     const docId = normalizedPhrase
       .replace(/[^a-z0-9\s-]/g, "")
       .replace(/\s+/g, "_")
       .substring(0, 100); // Limit document ID length
 
-    const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/keywords/${docId}`;
+    const individualUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/keywords/${docId}`;
 
-    const document = {
+    const individualDocument = {
       fields: {
         phrase: { stringValue: normalizedPhrase },
         updated_at: { timestampValue: new Date().toISOString() },
       },
     };
 
-    const response = await fetch(url, {
+    // Save individual keyword document (non-blocking)
+    fetch(individualUrl, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(individualDocument),
+    }).catch((err) => {
+      // Silently fail - not critical
+    });
+
+    // Also update the keywords list document (similar to spam_usernames)
+    // First, get existing list
+    const listUrl = `https://firestore.googleapis.com/v1/projects/${FIREBASE_CONFIG.projectId}/databases/(default)/documents/keywords/list`;
+
+    let existingKeywords = [];
+    try {
+      const listResponse = await fetch(listUrl, {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (listResponse.ok) {
+        const listData = await listResponse.json();
+        if (listData && listData.fields && listData.fields.keywords_list) {
+          existingKeywords = JSON.parse(
+            listData.fields.keywords_list.stringValue
+          );
+        }
+      }
+    } catch (err) {
+      // If list doesn't exist yet, that's OK - we'll create it
+    }
+
+    // Add new keyword if not already present
+    const keywordSet = new Set(existingKeywords.map((k) => k.toLowerCase()));
+    if (!keywordSet.has(normalizedPhrase)) {
+      keywordSet.add(normalizedPhrase);
+    } else {
+      // Already exists, no need to update list
+      return true;
+    }
+
+    // Save updated keywords list
+    const keywordsArray = Array.from(keywordSet);
+    const listDocument = {
+      fields: {
+        keywords_list: {
+          stringValue: JSON.stringify(keywordsArray),
+        },
+        updated_at: { timestampValue: new Date().toISOString() },
+        count: { integerValue: keywordsArray.length.toString() },
+      },
+    };
+
+    const response = await fetch(listUrl, {
       method: "PATCH", // Use PATCH for upsert
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(document),
+      body: JSON.stringify(listDocument),
     });
 
     if (!response.ok) {
       const errorText = await response.text();
       logger.error(
-        `Failed to save keyword to Firebase: ${response.status} ${response.statusText}`,
+        `Failed to save keyword to Firebase list: ${response.status} ${response.statusText}`,
         errorText
       );
       return false;

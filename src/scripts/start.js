@@ -128,61 +128,12 @@ async function analyzeComments(allComments) {
       }
 
       logger.info(
-        `📊 Cache check: ${matchedRows.length} cached, ${unmatchedComments.length} remaining for keyword/username/AI analysis`
+        `📊 Cache check: ${matchedRows.length} cached, ${unmatchedComments.length} remaining for username/keyword/AI analysis`
       );
     }
   }
 
-  // STEP 2: Check keywords for remaining comments (those not in cache)
-  if (commentsToAnalyze.length > 0) {
-    logger.info("🔍 Checking comments against spam keywords...");
-    const { keywordMatches, remainingComments } =
-      await checkCommentsAgainstKeywords(commentsToAnalyze);
-
-    if (keywordMatches.length > 0) {
-      keywordMatchCount = keywordMatches.length;
-      keywordMatchedRows.push(...keywordMatches);
-      // Add keyword-matched rows to analysis
-      allAnalysisRows.push(...keywordMatches);
-      // Mark as analyzed
-      keywordMatches.forEach((row) => {
-        const key = `${row.username}:${row.comment}`;
-        analyzedComments.add(key);
-      });
-
-      // Save keyword-matched comments to Firebase immediately (persist for this video)
-      if (useCache && videoId) {
-        const keywordCommentsToSave = keywordMatches.map((row) => ({
-          username: row.username,
-          comment: row.comment,
-          rating: row.rating || 0,
-          replyCount: row.replyCount || 0,
-          keywords: row.keywords || [],
-          method: "keyword", // Identifies this was caught by keyword matching
-          analysis: {
-            spam: row.spam,
-            confidence: row.confidence,
-          },
-        }));
-
-        const keywordCacheData = {
-          comments: keywordCommentsToSave,
-          timestamp: Date.now(),
-        };
-
-        saveAnalysis(videoId, keywordCacheData).catch((err) => {
-          logger.error(
-            "Failed to save keyword-matched comments to cache:",
-            err
-          );
-        });
-      }
-
-      commentsToAnalyze = remainingComments;
-    }
-  }
-
-  // STEP 3: Check usernames for remaining comments (those not in cache and didn't match keywords)
+  // STEP 2: Check usernames for remaining comments (those not in cache)
   if (commentsToAnalyze.length > 0) {
     logger.info("👤 Checking comments against known spam usernames...");
     const { usernameMatches, remainingComments: remainingAfterUsername } =
@@ -235,6 +186,55 @@ async function analyzeComments(allComments) {
       }
 
       commentsToAnalyze = remainingAfterUsername;
+    }
+  }
+
+  // STEP 3: Check keywords for remaining comments (those not in cache and didn't match usernames)
+  if (commentsToAnalyze.length > 0) {
+    logger.info("🔍 Checking comments against spam keywords...");
+    const { keywordMatches, remainingComments } =
+      await checkCommentsAgainstKeywords(commentsToAnalyze);
+
+    if (keywordMatches.length > 0) {
+      keywordMatchCount = keywordMatches.length;
+      keywordMatchedRows.push(...keywordMatches);
+      // Add keyword-matched rows to analysis
+      allAnalysisRows.push(...keywordMatches);
+      // Mark as analyzed
+      keywordMatches.forEach((row) => {
+        const key = `${row.username}:${row.comment}`;
+        analyzedComments.add(key);
+      });
+
+      // Save keyword-matched comments to Firebase immediately (persist for this video)
+      if (useCache && videoId) {
+        const keywordCommentsToSave = keywordMatches.map((row) => ({
+          username: row.username,
+          comment: row.comment,
+          rating: row.rating || 0,
+          replyCount: row.replyCount || 0,
+          keywords: row.keywords || [],
+          method: "keyword", // Identifies this was caught by keyword matching
+          analysis: {
+            spam: row.spam,
+            confidence: row.confidence,
+          },
+        }));
+
+        const keywordCacheData = {
+          comments: keywordCommentsToSave,
+          timestamp: Date.now(),
+        };
+
+        saveAnalysis(videoId, keywordCacheData).catch((err) => {
+          logger.error(
+            "Failed to save keyword-matched comments to cache:",
+            err
+          );
+        });
+      }
+
+      commentsToAnalyze = remainingComments;
     }
   }
 

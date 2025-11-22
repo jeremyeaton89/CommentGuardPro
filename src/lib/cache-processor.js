@@ -45,6 +45,7 @@ export async function processCachedAnalysis(cachedData, allOnScreenComments) {
         comment: matched.comment,
         spam: matched.analysis.spam,
         confidence: matched.analysis.confidence,
+        method: matched.method || "ai", // Preserve method from cache (default to "ai" for old data)
       };
 
       // Include keywords if available (from cached data)
