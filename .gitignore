@@ -4,4 +4,7 @@ node_modules
 **/*.bundle.js
 **/*.bundle.js.map
 *.bundle.js
-*.bundle.js.map 
+*.bundle.js.map
+
+# Config files with API keys
+config.js

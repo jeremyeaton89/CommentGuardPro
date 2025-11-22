@@ -1,9 +1,7 @@
 import { generateText } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import logger from "../lib/logger.js";
-
-// CoinMarketCap API key (hardcoded for now)
-const COINMARKETCAP_API_KEY = "6a648dba0c2642dcb67d682cc0e664f6";
+import { COINMARKETCAP_API_KEY } from "../../config.js";
 
 export async function handleGenerateText(prompt, apiKey) {
   try {

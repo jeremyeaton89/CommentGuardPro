@@ -2,18 +2,7 @@
 // Uses Firebase Firestore (free tier) for fast, scalable storage
 
 import logger from "./logger.js";
-
-// Firebase configuration
-// Note: We use REST API, so only projectId is needed for current implementation
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyBsiaKaxE3gtJerxCSlN3G1aK21O7udOyY",
-  authDomain: "commentguardpro-a6ab8.firebaseapp.com",
-  projectId: "commentguardpro-a6ab8",
-  storageBucket: "commentguardpro-a6ab8.firebasestorage.app",
-  messagingSenderId: "170787644682",
-  appId: "1:170787644682:web:6d89958dc061140a4a46f3",
-  measurementId: "G-J891YMKW4W",
-};
+import { FIREBASE_CONFIG } from "../../config.js";
 
 // Extract YouTube video ID from URL
 export function extractVideoId(url) {
