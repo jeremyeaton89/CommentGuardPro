@@ -117,6 +117,7 @@ async function analyzeComments(allComments) {
         rating: row.rating || 0,
         replyCount: row.replyCount || 0,
         keywords: row.keywords || [],
+        method: "keyword", // Identifies this was caught by keyword matching
         analysis: {
           spam: row.spam,
           confidence: row.confidence,
@@ -342,6 +343,7 @@ async function analyzeComments(allComments) {
                   comment: originalComment.comment, // Use original text
                   rating: originalComment.rating || 0,
                   replyCount: originalComment.replyCount || 0,
+                  method: "ai", // Identifies this was analyzed by AI
                   analysis: {
                     spam: row.spam,
                     confidence: row.confidence,

@@ -53,6 +53,7 @@ interface CommentWithAnalysis {
   rating: number;     // Number of likes/upvotes (0 if none)
   replyCount: number; // Number of replies (0 if none)
   keywords?: string[]; // Array of spam keywords/phrases extracted from comment (only for spam comments)
+  method: string;     // "ai" | "keyword" - How the comment was classified
   analysis: {
     spam: string;     // "YES" | "NO"
     confidence: string; // "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10"
@@ -96,17 +97,18 @@ interface CommentWithAnalysis {
         "confidence": "2"
       }
     },
-    {
-      "username": "SpamBot123",
-      "comment": "Check out GROK1234! It will go 100x!",
-      "rating": 0,
-      "replyCount": 0,
-      "keywords": ["grok1234", "100x", "check out"],
-      "analysis": {
-        "spam": "YES",
-        "confidence": "8"
+      {
+        "username": "SpamBot123",
+        "comment": "Check out GROK1234! It will go 100x!",
+        "rating": 0,
+        "replyCount": 0,
+        "keywords": ["grok1234", "100x", "check out"],
+        "method": "keyword",
+        "analysis": {
+          "spam": "YES",
+          "confidence": "9"
+        }
       }
-    }
   ],
   "timestamp": 1705320000000
 }

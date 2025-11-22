@@ -111,6 +111,7 @@ export async function checkCommentsAgainstKeywords(comments) {
         spam: "YES",
         confidence: "9", // High confidence for keyword matches
         keywords: result.matchedKeywords,
+        method: "keyword", // Identifies this was caught by keyword matching
       });
     } else {
       // No keyword match - needs AI analysis
