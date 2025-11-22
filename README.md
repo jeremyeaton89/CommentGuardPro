@@ -64,6 +64,10 @@ The extension uses a `config.js` file for API keys. This file is gitignored and 
 - **Firebase** - Caching analyzed comments and spam data
 - **CoinMarketCap** - Fetching legitimate cryptocurrency list
 
+## TODO
+
+- Handle multiple AI/models
+
 ## License
 
 MIT
