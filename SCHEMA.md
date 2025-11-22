@@ -16,6 +16,52 @@ This document defines the data schema for the Firebase Firestore store used to c
 
 **Document ID:** Normalized phrase (e.g., `"100x"`, `"moonshoot"`, `"check_out_crypto"`)
 
+### Collection 3: `spam_usernames`
+
+**Collection Name:** `spam_usernames`
+
+**Document ID:** Normalized username (lowercase, e.g., `"spambot123"`, `"cryptopromoter"`)
+
+**Document Structure:**
+```typescript
+{
+  fields: {
+    username: {
+      stringValue: string  // The spam username (normalized, lowercase)
+    },
+    count: {
+      integerValue: string  // Number of spam comments seen from this username
+    },
+    updated_at: {
+      timestampValue: string  // ISO 8601 timestamp of last update
+    }
+  }
+}
+```
+
+**Example:**
+```json
+{
+  "fields": {
+    "username": {
+      "stringValue": "spambot123"
+    },
+    "count": {
+      "integerValue": "5"
+    },
+    "updated_at": {
+      "timestampValue": "2024-01-15T10:30:00.000Z"
+    }
+  }
+}
+```
+
+**Notes:**
+- Each username is stored as a separate document in the collection
+- Document ID is the normalized (lowercase) username
+- `count` tracks how many spam comments we've seen from this username
+- Useful for identifying repeat spammers
+
 ## Document Structure
 
 ### Firestore Document Format
@@ -53,7 +99,7 @@ interface CommentWithAnalysis {
   rating: number;     // Number of likes/upvotes (0 if none)
   replyCount: number; // Number of replies (0 if none)
   keywords?: string[]; // Array of spam keywords/phrases extracted from comment (only for spam comments)
-  method: string;     // "ai" | "keyword" - How the comment was classified
+  method: string;     // "ai" | "keyword" | "username" - How the comment was classified
   analysis: {
     spam: string;     // "YES" | "NO"
     confidence: string; // "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10"
@@ -213,9 +259,56 @@ interface CommentWithAnalysis {
 
 5. **Automatic Updates**: Keywords are saved automatically when spam comments are analyzed
 
+### Collection 3: `spam_usernames`
+
+**Collection Name:** `spam_usernames`
+
+**Document ID:** Normalized username (lowercase, e.g., `"spambot123"`, `"cryptopromoter"`)
+
+**Document Structure:**
+```typescript
+{
+  fields: {
+    username: {
+      stringValue: string  // The spam username (normalized, lowercase)
+    },
+    count: {
+      integerValue: string  // Number of spam comments seen from this username
+    },
+    updated_at: {
+      timestampValue: string  // ISO 8601 timestamp of last update
+    }
+  }
+}
+```
+
+**Example:**
+```json
+{
+  "fields": {
+    "username": {
+      "stringValue": "spambot123"
+    },
+    "count": {
+      "integerValue": "5"
+    },
+    "updated_at": {
+      "timestampValue": "2024-01-15T10:30:00.000Z"
+    }
+  }
+}
+```
+
+**Notes:**
+- Each username is stored as a separate document in the collection
+- Document ID is the normalized (lowercase) username
+- `count` tracks how many spam comments we've seen from this username
+- Useful for identifying repeat spammers
+
 ## Related Files
 
 - `src/lib/store.js` - Implementation of store functions
+- `src/lib/username-checker.js` - Username-based spam detection
 - `src/scripts/start.js` - Usage of store functions
 - `FIREBASE_SETUP.md` - Firebase setup instructions
 
