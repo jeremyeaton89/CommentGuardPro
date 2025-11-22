@@ -1,6 +1,18 @@
-// Load existing settings when popup opens
-import logger from "./lib/logger.js";
+// Update toggle button appearance
+function updateToggleButton(isEnabled) {
+  const toggleButton = document.getElementById("enabledToggle");
+  const toggleText = document.getElementById("toggleText");
 
+  if (isEnabled) {
+    toggleButton.classList.add("enabled");
+    toggleText.textContent = "✓ Enabled";
+  } else {
+    toggleButton.classList.remove("enabled");
+    toggleText.textContent = "✗ Disabled";
+  }
+}
+
+// Load existing settings when popup opens
 document.addEventListener("DOMContentLoaded", async () => {
   try {
     const result = await chrome.storage.local.get([
@@ -25,27 +37,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     } else {
       document.getElementById("spamActionDelete").checked = true;
     }
-  } catch (error) {
-    logger.error("Error loading settings:", error);
-  }
-});
 
-// Update toggle button appearance
-function updateToggleButton(isEnabled) {
-  const toggleButton = document.getElementById("enabledToggle");
-  const toggleText = document.getElementById("toggleText");
-
-  if (isEnabled) {
-    toggleButton.classList.add("enabled");
-    toggleText.textContent = "✓ Enabled";
-  } else {
-    toggleButton.classList.remove("enabled");
-    toggleText.textContent = "✗ Disabled";
-  }
-}
-
-// Handle toggle button click
-document.getElementById("enabledToggle").addEventListener("click", async () => {
+    // Handle toggle button click
+    document.getElementById("enabledToggle").addEventListener("click", async () => {
   try {
     const result = await chrome.storage.local.get(["extensionEnabled"]);
     const currentState = result.extensionEnabled !== false; // Default to true
@@ -63,30 +57,34 @@ document.getElementById("enabledToggle").addEventListener("click", async () => {
         });
       }
     });
-  } catch (error) {
-    logger.error("Error toggling extension:", error);
-  }
-});
+    } catch (error) {
+      console.error("Error toggling extension:", error);
+    }
+    });
 
-// Handle spam action change
-document.querySelectorAll('input[name="spamAction"]').forEach((radio) => {
-  radio.addEventListener("change", async (e) => {
-    try {
-      await chrome.storage.local.set({ spamAction: e.target.value });
-      
-      // Notify content scripts of the change
-      chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        if (tabs[0]) {
-          chrome.tabs.sendMessage(tabs[0].id, {
-            action: "spamActionChanged",
-            spamAction: e.target.value,
+    // Handle spam action change
+    document.querySelectorAll('input[name="spamAction"]').forEach((radio) => {
+      radio.addEventListener("change", async (e) => {
+        try {
+          await chrome.storage.local.set({ spamAction: e.target.value });
+          
+          // Notify content scripts of the change
+          chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+            if (tabs[0]) {
+              chrome.tabs.sendMessage(tabs[0].id, {
+                action: "spamActionChanged",
+                spamAction: e.target.value,
+              });
+            }
           });
+        } catch (error) {
+          console.error("Error saving spam action:", error);
         }
       });
-    } catch (error) {
-      logger.error("Error saving spam action:", error);
-    }
-  });
+    });
+  } catch (error) {
+    console.error("Error loading settings:", error);
+  }
 });
 
 // Handle form submission
@@ -128,7 +126,7 @@ document.getElementById("apiKeyForm").addEventListener("submit", async (e) => {
       statusDiv.textContent = "";
     }, 3000);
   } catch (error) {
-    logger.error("Error saving API key:", error);
+    console.error("Error saving API key:", error);
     statusDiv.className = "status error";
     statusDiv.textContent = "Error saving API key. Please try again.";
   }
