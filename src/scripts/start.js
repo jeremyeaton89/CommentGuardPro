@@ -30,6 +30,7 @@ import {
 } from "../lib/comment-extractor.js";
 import { extractKeywordsFromComment } from "../lib/keyword-extractor.js";
 import { processCachedAnalysis } from "../lib/cache-processor.js";
+import { checkCommentsAgainstKeywords } from "../lib/keyword-checker.js";
 import {
   buildSpamAnalysisPrompt,
   parseTableRows,
@@ -92,13 +93,56 @@ async function analyzeComments(allComments) {
   let commentsToAnalyze = allComments;
   let cachedRows = [];
 
-  // Check cache first - match ALL comments on screen to cached data
-  if (useCache && videoId) {
+  // STEP 1: Check keywords FIRST - if comment matches spam keywords, mark as spam immediately
+  logger.info("🔍 Checking comments against spam keywords...");
+  const { keywordMatches, remainingComments } =
+    await checkCommentsAgainstKeywords(allComments);
+  const keywordMatchCount = keywordMatches.length;
+  const keywordMatchedRows = keywordMatches;
+
+  if (keywordMatches.length > 0) {
+    // Add keyword-matched rows to analysis
+    allAnalysisRows.push(...keywordMatches);
+    // Mark as analyzed
+    keywordMatches.forEach((row) => {
+      const key = `${row.username}:${row.comment}`;
+      analyzedComments.add(key);
+    });
+
+    // Save keyword-matched comments to Firebase immediately (persist for this video)
+    if (useCache && videoId) {
+      const keywordCommentsToSave = keywordMatches.map((row) => ({
+        username: row.username,
+        comment: row.comment,
+        rating: row.rating || 0,
+        replyCount: row.replyCount || 0,
+        keywords: row.keywords || [],
+        analysis: {
+          spam: row.spam,
+          confidence: row.confidence,
+        },
+      }));
+
+      const keywordCacheData = {
+        comments: keywordCommentsToSave,
+        timestamp: Date.now(),
+      };
+
+      saveAnalysis(videoId, keywordCacheData).catch((err) => {
+        logger.error("Failed to save keyword-matched comments to cache:", err);
+      });
+    }
+
+    commentsToAnalyze = remainingComments;
+  }
+
+  // STEP 2: Check cache for remaining comments (those that didn't match keywords)
+  if (useCache && videoId && commentsToAnalyze.length > 0) {
     const cachedData = await getCachedAnalysis(videoId);
     if (cachedData) {
       const { matchedRows, unmatchedComments } = await processCachedAnalysis(
         cachedData,
-        allComments
+        commentsToAnalyze // Only check cache for comments that didn't match keywords
       );
       cachedRows = matchedRows;
       commentsToAnalyze = unmatchedComments;
@@ -112,42 +156,68 @@ async function analyzeComments(allComments) {
           analyzedComments.add(key);
         });
         logger.success(
-          `Found ${matchedRows.length} cached results out of ${allComments.length} total comments`
+          `Found ${matchedRows.length} cached results out of ${commentsToAnalyze.length} remaining comments`
         );
       }
 
       logger.info(
-        `📊 Cache check: ${matchedRows.length} cached, ${unmatchedComments.length} need AI analysis`
+        `📊 Cache check: ${matchedRows.length} cached, ${unmatchedComments.length} need AI analysis (after keyword check: ${keywordMatchCount} matched keywords)`
       );
     }
   }
 
-  // If all comments are cached, extract keywords from cached spam comments and apply filtering
+  // STEP 3: If all comments matched keywords or cache, skip AI analysis
   if (commentsToAnalyze.length === 0) {
     isAnalyzing = false;
-    logger.success("All comments found in cache - no AI analysis needed!");
+    const totalProcessed = keywordMatchCount + cachedRows.length;
+    if (keywordMatchCount > 0 && cachedRows.length > 0) {
+      logger.success(
+        `All comments processed: ${keywordMatchCount} via keywords, ${cachedRows.length} from cache - no AI analysis needed!`
+      );
+    } else if (keywordMatchCount > 0) {
+      logger.success(
+        `All ${keywordMatchCount} comments matched spam keywords - no AI analysis needed!`
+      );
+    } else {
+      logger.success("All comments found in cache - no AI analysis needed!");
+    }
 
-    // Extract and save keywords from cached spam comments to keywords collection
-    // (Keywords are already saved with each comment, this is for analytics)
-    if (cachedRows.length > 0) {
-      cachedRows.forEach((row) => {
+    // Extract and save keywords from spam comments (both keyword-matched and cached)
+    // This builds up our keyword database for future checks
+    const allSpamRows =
+      keywordMatchCount > 0 ? [...keywordMatches, ...cachedRows] : cachedRows;
+    if (allSpamRows.length > 0) {
+      allSpamRows.forEach((row) => {
         const isSpam = row.spam.trim().toUpperCase() === "YES";
         const confidence = parseInt(row.confidence.trim(), 10);
 
         // Only save keywords from high-confidence spam comments
         if (isSpam && !isNaN(confidence) && confidence >= 5) {
-          extractKeywordsFromComment(row.comment).then((keywords) => {
-            keywords.forEach((phrase) => {
+          const keywordsToSave =
+            row.keywords && row.keywords.length > 0 ? row.keywords : [];
+
+          // If keywords aren't already extracted, extract them now
+          if (keywordsToSave.length === 0) {
+            extractKeywordsFromComment(row.comment).then((keywords) => {
+              keywords.forEach((phrase) => {
+                saveKeyword(phrase).catch((err) => {
+                  // Silently fail keyword saving to not spam console
+                });
+              });
+            });
+          } else {
+            // Keywords already extracted, just save them
+            keywordsToSave.forEach((phrase) => {
               saveKeyword(phrase).catch((err) => {
                 // Silently fail keyword saving to not spam console
               });
             });
-          });
+          }
         }
       });
     }
 
-    // Apply spam filtering to all cached comments
+    // Apply spam filtering to all comments (keyword-matched + cached)
     applySpamFiltering();
     return;
   }
