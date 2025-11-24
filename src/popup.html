@@ -122,6 +122,13 @@
     .radio-label span {
       user-select: none;
     }
+    select {
+      cursor: pointer;
+    }
+    select:focus {
+      outline: none;
+      border-color: #4CAF50;
+    }
   </style>
 </head>
 <body>
@@ -148,6 +155,16 @@
     </div>
   </div>
 
+  <div class="form-group" style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #ddd;">
+    <label for="modelSelect">AI Model</label>
+    <select id="modelSelect" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; box-sizing: border-box;">
+      <option value="gpt-4">OpenAI GPT-4 (Best quality)</option>
+      <option value="gpt-4o-mini">OpenAI GPT-4o Mini (Cost-effective)</option>
+      <option value="gpt-3.5-turbo">OpenAI GPT-3.5 Turbo (Fastest)</option>
+    </select>
+    <div class="info" style="margin-top: 5px;" id="modelInfo">Select which AI model to use for spam detection</div>
+  </div>
+
   <form id="apiKeyForm">
     <div class="form-group">
       <label for="apiKey">OpenAI API Key</label>
@@ -166,8 +183,12 @@
   <div class="form-group" style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #ddd;">
     <label>Token Usage</label>
     <div id="tokenUsage" style="font-size: 13px; color: #666; margin-top: 5px;">
-      <div>Total: <span id="totalTokens">0</span></div>
-      <div style="margin-top: 3px;">Prompt: <span id="promptTokens">0</span> | Completion: <span id="completionTokens">0</span></div>
+      <div style="margin-bottom: 8px; font-weight: 500;">Total (All Models): <span id="totalTokens">0</span></div>
+      <div style="margin-top: 10px; padding-top: 10px; border-top: 1px solid #eee;">
+        <div style="margin-bottom: 5px;"><strong>GPT-4:</strong> <span id="tokens_gpt-4">0</span></div>
+        <div style="margin-bottom: 5px;"><strong>GPT-4o Mini:</strong> <span id="tokens_gpt-4o-mini">0</span></div>
+        <div style="margin-bottom: 5px;"><strong>GPT-3.5 Turbo:</strong> <span id="tokens_gpt-3.5-turbo">0</span></div>
+      </div>
     </div>
   </div>
 

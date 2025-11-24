@@ -62,14 +62,13 @@ The extension uses a `config.js` file for API keys. This file is gitignored and 
 
 - **OpenAI** - AI spam analysis (user provides API key via popup)
 - **Firebase** - Caching analyzed comments and spam data
-- **CoinMarketCap** - Fetching legitimate cryptocurrency list
+- **CoinMarketCap** - Fetching all available legitimate cryptocurrencies (up to 25000, paginated requests)
 
 ## Cost Optimization
 
 See [docs/COST_OPTIMIZATION.md](docs/COST_OPTIMIZATION.md) for strategies to reduce AI costs, including:
 - Enhanced preprocessing heuristics
-- Local model support (Ollama, WebGPU)
-- Cheaper AI models (GPT-4o mini)
+- Cheaper AI models (GPT-4o mini - default)
 - Shared resource pooling
 
 ## TODO
@@ -79,7 +78,6 @@ See [docs/COST_OPTIMIZATION.md](docs/COST_OPTIMIZATION.md) for strategies to red
   - Ability to set contribution limit
 - Add local model support (Ollama, WebGPU)
 - Enhanced preprocessing heuristics
-- GPT-4o mini support for cost reduction
 
 ## License
 

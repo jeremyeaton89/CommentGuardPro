@@ -34,75 +34,9 @@
   - Posting time patterns (spam bots post at odd hours)
 
 ### 3. Cheaper AI Models
-- **GPT-4o mini**: ~60% cheaper than GPT-4, still very capable
+- **GPT-4o mini**: ~50x cheaper than GPT-4, still very capable (recommended)
 - **GPT-3.5 Turbo**: Even cheaper, good for obvious spam
 - **Tiered approach**: Use cheaper models for edge cases, GPT-4 for ambiguous ones
-
-## Local Model Integration
-
-### Option 1: Ollama (Recommended)
-**How it works:**
-- Users run Ollama locally (desktop app)
-- Extension connects to `http://localhost:11434`
-- Local model processes comments, results saved to shared Firebase
-
-**Benefits:**
-- Zero API costs for users running local models
-- Privacy: Comments never leave user's machine
-- Can use powerful models like Llama 3, Mistral, etc.
-
-**Implementation:**
-```javascript
-// In background.js - add local model support
-async function handleGenerateTextLocal(prompt) {
-  const response = await fetch('http://localhost:11434/api/generate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'llama3', // or mistral, etc.
-      prompt: prompt,
-      stream: false
-    })
-  });
-  return await response.json();
-}
-```
-
-**Challenges:**
-- Requires users to install and run Ollama
-- Slower than cloud APIs (depends on hardware)
-- Model quality varies
-- Need fallback to cloud if local unavailable
-
-### Option 2: WebGPU Models (Browser-based)
-**How it works:**
-- Use WebGPU to run small models directly in browser
-- Models like `phi-2`, `TinyLlama` can run client-side
-- No server needed, completely local
-
-**Benefits:**
-- No installation required
-- Works offline
-- Zero API costs
-
-**Challenges:**
-- Limited model size (must be small enough for browser)
-- Lower accuracy than larger models
-- Requires WebGPU support
-- Slower inference
-
-### Option 3: Hybrid Approach
-**Strategy:**
-1. Try local model first (if available)
-2. Fallback to cheaper cloud model (GPT-4o mini)
-3. Fallback to GPT-4 for difficult cases
-4. Save all results to shared Firebase
-
-**User Settings:**
-- "Use local model" toggle
-- "Local model URL" (default: http://localhost:11434)
-- "Fallback to cloud" option
-- "Contribution limit" (max tokens to contribute to shared pool)
 
 ## Shared Resource Pooling
 
@@ -136,17 +70,12 @@ Users can contribute AI analysis to a shared pool:
    - Add statistical analysis
    - Reduces AI calls by 20-30%
 
-2. **Phase 2: Cheaper Models** (Low cost, immediate)
-   - Add GPT-4o mini support
-   - Use for obvious cases, GPT-4 for edge cases
-   - Reduces costs by 40-60%
+2. **Phase 2: Cheaper Models** (Low cost, immediate) ✅ **IMPLEMENTED**
+   - GPT-4o mini support added
+   - Default model for cost-effectiveness
+   - Reduces costs by ~50x
 
-3. **Phase 3: Local Model Support** (Free for users, medium effort)
-   - Add Ollama integration
-   - Optional local processing
-   - Zero cost for users who enable it
-
-4. **Phase 4: Resource Pooling** (Free, high value)
+3. **Phase 3: Resource Pooling** (Free, high value)
    - Enhanced contribution tracking
    - User incentives/credits
    - Better shared cache utilization
@@ -158,19 +87,15 @@ Users can contribute AI analysis to a shared pool:
 - ~$0.06 per 1K output tokens
 - Average comment analysis: ~1500 tokens = ~$0.045
 
-**With GPT-4o mini:**
+**With GPT-4o mini:** ✅ **CURRENT DEFAULT**
 - ~$0.00015 per 1K input tokens
 - ~$0.0006 per 1K output tokens
 - Average: ~1500 tokens = ~$0.0009 (50x cheaper!)
 
-**With Local Models:**
-- $0.00 (user's electricity only)
-- Slower but free
-
 ## Next Steps
 
 1. Add pattern-based heuristics module
-2. Add GPT-4o mini as default model option
-3. Add Ollama integration (optional)
-4. Enhance contribution tracking in Firebase
+2. ✅ GPT-4o mini as default model option (implemented)
+3. Enhance contribution tracking in Firebase
+4. Add tiered model approach (use GPT-3.5 for obvious spam, GPT-4o mini for edge cases)
 

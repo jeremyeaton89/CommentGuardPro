@@ -17,17 +17,20 @@ async function updateTokenUsage() {
   try {
     const result = await chrome.storage.local.get([
       "totalTokens",
-      "totalPromptTokens",
-      "totalCompletionTokens",
+      "tokens_gpt-4",
+      "tokens_gpt-4o-mini",
+      "tokens_gpt-3.5-turbo",
     ]);
     
     const total = result.totalTokens || 0;
-    const prompt = result.totalPromptTokens || 0;
-    const completion = result.totalCompletionTokens || 0;
+    const gpt4 = result["tokens_gpt-4"] || 0;
+    const gpt4Mini = result["tokens_gpt-4o-mini"] || 0;
+    const gpt35 = result["tokens_gpt-3.5-turbo"] || 0;
     
     document.getElementById("totalTokens").textContent = total.toLocaleString();
-    document.getElementById("promptTokens").textContent = prompt.toLocaleString();
-    document.getElementById("completionTokens").textContent = completion.toLocaleString();
+    document.getElementById("tokens_gpt-4").textContent = gpt4.toLocaleString();
+    document.getElementById("tokens_gpt-4o-mini").textContent = gpt4Mini.toLocaleString();
+    document.getElementById("tokens_gpt-3.5-turbo").textContent = gpt35.toLocaleString();
   } catch (error) {
     console.error("Error loading token usage:", error);
   }
@@ -40,6 +43,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       "openaiApiKey",
       "extensionEnabled",
       "spamAction",
+      "selectedModel",
     ]);
     
     // Load and display token usage
@@ -61,6 +65,61 @@ document.addEventListener("DOMContentLoaded", async () => {
     } else {
       document.getElementById("spamActionDelete").checked = true;
     }
+
+    // Load model selection
+    const selectedModel = result.selectedModel || "gpt-4o-mini";
+    document.getElementById("modelSelect").value = selectedModel;
+    
+    // Update model info based on selection
+    const modelInfo = document.getElementById("modelInfo");
+    const modelNames = {
+      "gpt-4": "GPT-4 - Best quality, higher cost",
+      "gpt-4o-mini": "GPT-4o Mini - Cost-effective, good quality (recommended)",
+      "gpt-3.5-turbo": "GPT-3.5 Turbo - Fastest, lower cost"
+    };
+    modelInfo.textContent = modelNames[selectedModel] || "Select which AI model to use";
+
+    // Handle model selection change
+    const modelSelect = document.getElementById("modelSelect");
+    if (!modelSelect) {
+      console.error("modelSelect element not found!");
+    } else {
+      console.log("Setting up model selection change listener");
+      modelSelect.addEventListener("change", async (e) => {
+        const model = e.target.value;
+        console.log(`Dropdown changed! New value: ${model}`);
+        await chrome.storage.local.set({ selectedModel: model });
+        console.log(`Model selection saved to storage: ${model}`);
+        
+        // Update model info
+        const modelNames = {
+          "gpt-4": "GPT-4 - Best quality, higher cost",
+          "gpt-4o-mini": "GPT-4o Mini - Cost-effective, good quality (recommended)",
+          "gpt-3.5-turbo": "GPT-3.5 Turbo - Fastest, lower cost"
+        };
+        modelInfo.textContent = modelNames[model] || "Select which AI model to use";
+        
+        // Refresh token usage when model changes
+        await updateTokenUsage();
+        
+        // Show confirmation
+        const statusDiv = document.getElementById("status");
+        statusDiv.className = "status success";
+        statusDiv.textContent = `Model set to: ${model}`;
+        setTimeout(() => {
+          statusDiv.className = "status";
+          statusDiv.textContent = "";
+        }, 2000);
+      });
+      
+      // Also log when popup loads to verify element exists
+      console.log("Model select element found, value:", modelSelect.value);
+    }
+
+    // Log current settings for debugging
+    console.log("Current model settings:", {
+      selectedModel: result.selectedModel || "gpt-4o-mini"
+    });
 
     // Handle toggle button click
     document.getElementById("enabledToggle").addEventListener("click", async () => {

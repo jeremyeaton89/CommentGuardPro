@@ -22,9 +22,10 @@ Quick reference for service dashboards and usage tracking.
 
 **Notes:**
 - API key is hardcoded in `src/scripts/background.js`
-- Used to fetch top 500 legitimate cryptocurrencies
+- Used to fetch all available legitimate cryptocurrencies (up to 25000)
 - Data is cached in Firebase for 24 hours
 - API calls made from background script to avoid CORS issues
+- Makes paginated requests (5000 per request) until API returns empty response
 
 ## Firebase
 
@@ -34,7 +35,7 @@ Quick reference for service dashboards and usage tracking.
 - Firestore Collections:
   - `video_analyses` - Cached spam analysis results per video
   - `keywords` - Spam keywords/phrases extracted from comments
-  - `legitimate_coins` - Cached list of top 500 cryptocurrencies from CoinMarketCap
+  - `legitimate_coins` - Cached list of all available cryptocurrencies from CoinMarketCap (up to 25000, paginated requests)
 
 **Project Details:**
 - Project ID: `commentguardpro-a6ab8`

@@ -371,7 +371,8 @@ export async function getLegitimateCoins() {
   }
 }
 
-// Fetch top 500 legitimate cryptocurrencies from CoinMarketCap API via background script
+// Fetch all available legitimate cryptocurrencies from CoinMarketCap API via background script (up to 25000)
+// Makes 5 paginated requests (5000 per request, max allowed per request)
 async function fetchLegitimateCoinsFromAPI() {
   return new Promise((resolve) => {
     logger.info("Sending message to background script to fetch coins...");

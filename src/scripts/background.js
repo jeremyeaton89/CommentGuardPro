@@ -3,7 +3,11 @@ import { createOpenAI } from "@ai-sdk/openai";
 import logger from "../lib/logger.js";
 import { COINMARKETCAP_API_KEY } from "../../config.js";
 
-export async function handleGenerateText(prompt, apiKey) {
+export async function handleGenerateText(
+  prompt,
+  apiKey,
+  modelName = "gpt-4o-mini"
+) {
   try {
     // Trim whitespace from API key
     apiKey = apiKey.trim();
@@ -13,13 +17,25 @@ export async function handleGenerateText(prompt, apiKey) {
       apiKey: apiKey,
     });
 
-    // Use the provider to create a model
-    // Note: "gpt-5" might not exist, try "gpt-4" or "gpt-3.5-turbo" if this fails
-    const model = openaiProvider("gpt-4");
+    // Use the provider to create a model with the specified model name
+    // Model names: "gpt-4", "gpt-4o-mini", "gpt-3.5-turbo"
+    const model = openaiProvider(modelName);
+
+    logger.info(`Using OpenAI model: ${modelName}`, "ai_sdk");
 
     const result = await generateText({
       model: model,
       prompt: prompt,
+    }).catch((error) => {
+      logger.error(
+        `AI SDK generateText failed for model ${modelName}:`,
+        error,
+        "ai_sdk"
+      );
+      // Re-throw with more context
+      throw new Error(
+        `Failed to generate text with model ${modelName}: ${error.message}`
+      );
     });
 
     // Extract token usage if available
@@ -73,76 +89,121 @@ export async function handleGenerateText(prompt, apiKey) {
   }
 }
 
-// Fetch top 500 legitimate cryptocurrencies from CoinMarketCap API
+// Fetch all available legitimate cryptocurrencies from CoinMarketCap API
+// Makes paginated requests (5000 per request, max allowed per request)
+// Continues until API returns empty response (all coins fetched)
 export async function fetchLegitimateCoinsFromAPI() {
   try {
     logger.cost(
-      "💰 Fetching legitimate coins from CoinMarketCap API (costs API credits)",
+      "💰 Fetching legitimate coins from CoinMarketCap API (up to 25000, costs API credits)",
       "coinmarketcap"
     );
 
-    const url = `https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?limit=500&sort=market_cap&sort_dir=desc`;
+    const allCoins = [];
+    const MAX_PER_REQUEST = 5000;
+    const MAX_TOTAL_COINS = 25000; // Maximum we'll attempt to fetch
+    let requestCount = 0;
 
-    const response = await fetch(url, {
-      method: "GET",
-      headers: {
-        "X-CMC_PRO_API_KEY": COINMARKETCAP_API_KEY,
-        Accept: "application/json",
-      },
-    });
+    // Make paginated requests until we get an empty response
+    for (let i = 0; i < Math.ceil(MAX_TOTAL_COINS / MAX_PER_REQUEST); i++) {
+      const start = i * MAX_PER_REQUEST + 1; // CoinMarketCap uses 1-based indexing
+      const limit = Math.min(
+        MAX_PER_REQUEST,
+        MAX_TOTAL_COINS - i * MAX_PER_REQUEST
+      );
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      logger.error(
-        `Failed to fetch coins from CoinMarketCap: ${response.status} ${response.statusText}`,
-        errorText,
+      requestCount++;
+      logger.info(
+        `Fetching coins ${start} to ${
+          start + limit - 1
+        } (request ${requestCount})`,
         "coinmarketcap"
       );
-      return [];
-    }
 
-    const data = await response.json();
+      const url = `https://pro-api.coinmarketcap.com/v1/cryptocurrency/listings/latest?start=${start}&limit=${limit}&sort=market_cap&sort_dir=desc`;
 
-    // Log the response structure for debugging
-    if (!data || !data.data) {
-      logger.error(
-        "CoinMarketCap API response missing data field:",
-        JSON.stringify(data),
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          "X-CMC_PRO_API_KEY": COINMARKETCAP_API_KEY,
+          Accept: "application/json",
+        },
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        logger.error(
+          `Failed to fetch coins from CoinMarketCap (request ${i + 1}): ${
+            response.status
+          } ${response.statusText}`,
+          errorText,
+          "coinmarketcap"
+        );
+        // Continue with other requests even if one fails
+        continue;
+      }
+
+      const data = await response.json();
+
+      // Log the response structure for debugging
+      if (!data || !data.data) {
+        logger.error(
+          `CoinMarketCap API response missing data field (request ${i + 1}):`,
+          JSON.stringify(data),
+          "coinmarketcap"
+        );
+        continue;
+      }
+
+      if (!Array.isArray(data.data)) {
+        logger.error(
+          `CoinMarketCap API data field is not an array (request ${i + 1}):`,
+          typeof data.data,
+          "coinmarketcap"
+        );
+        continue;
+      }
+
+      if (data.data.length === 0) {
+        logger.info(
+          `CoinMarketCap API returned empty data array (request ${requestCount}) - reached end of available coins`,
+          "coinmarketcap"
+        );
+        // If we get an empty response, we've reached the end of available coins
+        break;
+      }
+
+      // Extract coin symbols and names
+      const coinList = data.data.map((coin) => ({
+        symbol: coin.symbol.toUpperCase(),
+        name: coin.name.toUpperCase(),
+        slug: coin.slug.toLowerCase(),
+      }));
+
+      allCoins.push(...coinList);
+      logger.info(
+        `Fetched ${coinList.length} coins (total so far: ${allCoins.length})`,
         "coinmarketcap"
       );
-      return [];
+
+      // Small delay between requests to be respectful to the API
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
 
-    if (!Array.isArray(data.data)) {
+    if (allCoins.length === 0) {
       logger.error(
-        "CoinMarketCap API data field is not an array:",
-        typeof data.data,
-        "coinmarketcap"
-      );
-      return [];
-    }
-
-    if (data.data.length === 0) {
-      logger.error(
-        "CoinMarketCap API returned empty data array",
+        "No coins fetched from CoinMarketCap API",
         null,
         "coinmarketcap"
       );
       return [];
     }
 
-    // Extract coin symbols and names
-    const coinList = data.data.map((coin) => ({
-      symbol: coin.symbol.toUpperCase(),
-      name: coin.name.toUpperCase(),
-      slug: coin.slug.toLowerCase(),
-    }));
-
     logger.success(
-      `Fetched ${coinList.length} legitimate coins from CoinMarketCap`,
+      `Fetched ${allCoins.length} legitimate coins from CoinMarketCap (${requestCount} requests)`,
       "coinmarketcap"
     );
-    return coinList;
+    return allCoins;
   } catch (error) {
     logger.error(
       "Error fetching coins from CoinMarketCap:",
@@ -157,23 +218,61 @@ export function setupBackgroundListener() {
   // Listen for messages from content scripts
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "generateText") {
-      handleGenerateText(request.prompt, request.apiKey)
-        .then(async (result) => {
-          // Track token usage in local storage
-          // result.usage comes from handleGenerateText which already extracts the values
+      // Use the selected model
+      (async () => {
+        try {
+          // Get user's model selection
+          const settings = await chrome.storage.local.get(["selectedModel"]);
+
+          const selectedModel = settings.selectedModel || "gpt-4o-mini";
+
+          logger.info(
+            `📋 Model selection from storage: ${selectedModel}`,
+            "ai_sdk"
+          );
+
+          // Use selected OpenAI model
+          const result = await handleGenerateText(
+            request.prompt,
+            request.apiKey,
+            selectedModel
+          );
+          result.source = "cloud";
+          const actualModelUsed = selectedModel;
+          logger.info(`Using ${selectedModel} for analysis`, "ai_sdk");
+
+          // Track token usage per model in local storage
           if (result.usage) {
             try {
+              // Use the actual model that was used (not the selected one, in case of fallback)
+              const modelUsed = actualModelUsed;
+
+              // Get existing token data for this model
+              const modelKey = `tokens_${modelUsed}`;
+              const promptKey = `tokens_${modelUsed}_prompt`;
+              const completionKey = `tokens_${modelUsed}_completion`;
+
               const tokenData = await chrome.storage.local.get([
-                "totalTokens",
+                modelKey,
+                promptKey,
+                completionKey,
+                "totalTokens", // Keep total for backward compatibility
                 "totalPromptTokens",
                 "totalCompletionTokens",
               ]);
 
-              // Use the values from result.usage (already extracted in handleGenerateText)
               const usageTotal = result.usage.totalTokens || 0;
               const usagePrompt = result.usage.promptTokens || 0;
               const usageCompletion = result.usage.completionTokens || 0;
 
+              // Update per-model tokens
+              const currentModelTotal = (tokenData[modelKey] || 0) + usageTotal;
+              const currentModelPrompt =
+                (tokenData[promptKey] || 0) + usagePrompt;
+              const currentModelCompletion =
+                (tokenData[completionKey] || 0) + usageCompletion;
+
+              // Also update global totals for backward compatibility
               const currentTotal = (tokenData.totalTokens || 0) + usageTotal;
               const currentPrompt =
                 (tokenData.totalPromptTokens || 0) + usagePrompt;
@@ -181,32 +280,34 @@ export function setupBackgroundListener() {
                 (tokenData.totalCompletionTokens || 0) + usageCompletion;
 
               await chrome.storage.local.set({
+                [modelKey]: currentModelTotal,
+                [promptKey]: currentModelPrompt,
+                [completionKey]: currentModelCompletion,
                 totalTokens: currentTotal,
                 totalPromptTokens: currentPrompt,
                 totalCompletionTokens: currentCompletion,
               });
 
               logger.info(
-                `Saved token usage: ${usageTotal} total (${usagePrompt} prompt + ${usageCompletion} completion). Cumulative: ${currentTotal} total`,
+                `Saved token usage for ${modelUsed}: ${usageTotal} total (${usagePrompt} prompt + ${usageCompletion} completion). Model cumulative: ${currentModelTotal} total`,
                 "ai_sdk"
               );
             } catch (error) {
               logger.error("Error saving token usage:", error, "ai_sdk");
             }
-          } else {
-            logger.warn("No usage data to save", "ai_sdk");
           }
 
           sendResponse({
             success: true,
             text: result.text,
             usage: result.usage,
+            source: result.source,
           });
-        })
-        .catch((error) => {
+        } catch (error) {
           logger.error("Background script error:", error, "ai_sdk");
           sendResponse({ success: false, error: error.message });
-        });
+        }
+      })();
       // Return true to indicate we will send a response asynchronously
       return true;
     } else if (request.action === "fetchCoins") {
